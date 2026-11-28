@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ACT",
-  "version": "0.7.0",
   "identifier": "local.act.codetutor",
   "build": {
     "frontendDist": "../build.noindex/web"

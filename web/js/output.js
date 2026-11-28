@@ -1,18 +1,18 @@
-// The top-right pane. Left half: TERMINAL (build + program output, with typed input), PROBLEMS
-// (compiler errors and warnings) and the console screen (GENESIS or NES, for those tracks).
-// Right half, only with a tutor character: the character's scene, always open.
+// The top-right pane. Left: TERMINAL (the program's output, with typed input), PROBLEMS (compiler
+// errors and warnings) and the console screen (GENESIS or NES, for those tracks). Right, only with a
+// tutor character: the character's window, always open.
 (function (ACT) {
   const esc = (s) => ACT.util.escapeHTML(s);
-  let root, termEl, problemsEl, genesisEl, inputRow, inputEl, tabsEl, badgeEl;
-  let current = 'terminal';
+  let root, termEl, problemsEl, consoleEl, inputRow, inputEl, tabsEl, badgeEl;
   let running = false;
   let runId = null;
   let programText = '';
   let buildText = '';
   let diagnostics = [];
   let last = null;            // summary of the last build/run for the tutor
-  let lineBuf = '';
-  const listeners = { state: [] };
+  let mode = 'run';           // 'run' or 'build' (Build Only)
+  let buildSteps = false;     // Preferences > Terminal: also show the compiler command, timing and exit codes
+  const stateListeners = [];  // told the error and warning counts after each build
 
   function init(el) {
     root = el;
@@ -31,16 +31,16 @@
           <div class="term-input" hidden><span class="term-prompt">›</span><input type="text" spellcheck="false" autocomplete="off" placeholder="Type here and press Return (⌃D ends input, ⌃C stops)"></div>
         </div>
         <div class="problems" data-view="problems" hidden></div>
-        <div class="genesis" data-view="console" hidden>
-          <div class="gen-screen"><div class="gen-msg">
-            <div class="gen-title">Genesis preview</div>
-            <div class="gen-body">The built-in assembler and Genesis emulator come in a later version of ACT.</div>
-            <div class="gen-sub">Until then, the tutor teaches with explanations, diagrams and code you reason through.</div>
+        <div class="console-pane" data-view="console" hidden>
+          <div class="console-screen"><div class="console-msg">
+            <div class="console-title"></div>
+            <div class="console-body"></div>
+            <div class="console-sub">Until then, the tutor teaches with explanations, diagrams and code you reason through.</div>
           </div></div>
         </div>
       </div>
       </div>
-      <div class="out-split" id="split-scene" hidden></div>
+      <div class="out-split" hidden></div>
       <div class="out-scene" hidden>
         <div class="panel-tabs"><div class="ptab active scene-name">CHARACTER</div></div>
         <div class="panel-body"><div class="scene"></div></div>
@@ -48,11 +48,13 @@
     tabsEl = root.querySelector('.panel-tabs');
     termEl = root.querySelector('.term-out');
     problemsEl = root.querySelector('.problems');
-    genesisEl = root.querySelector('.genesis');
+    consoleEl = root.querySelector('.console-pane');
     inputRow = root.querySelector('.term-input');
     inputEl = inputRow.querySelector('input');
     badgeEl = root.querySelector('.pbadge');
     ACT.scene.init(root.querySelector('.scene'));
+    // The character window follows the space it's given (window size, splitters, the lesson tabs).
+    new ResizeObserver(() => fitScene()).observe(root.parentElement);
 
     tabsEl.querySelectorAll('.ptab').forEach((t) => t.addEventListener('click', () => show(t.dataset.tab)));
     root.querySelector('[data-act="clear"]').addEventListener('click', clear);
@@ -76,9 +78,10 @@
 
     ACT.native.on('run.phase', (ev) => {
       if (!mine(ev.runId)) return;
-      if (ev.phase === 'build') write(`<span class="t-cmd">$ ${esc(ev.command)}</span>\n`);
+      // Beginners see just their program's output; the build steps show when Preferences asks for them.
+      if (ev.phase === 'build' && buildSteps) write(`<span class="t-cmd">$ ${esc(ev.command)}</span>\n`);
       if (ev.phase === 'run') {
-        write(`<span class="t-dim">Running…</span>\n`);
+        if (buildSteps) write(`<span class="t-dim">Running…</span>\n`);
         inputRow.hidden = false;
         setTimeout(() => inputEl.focus(), 0);
       }
@@ -87,11 +90,13 @@
       if (!mine(ev.runId)) return;
       buildText = ev.output || '';
       diagnostics = ev.diagnostics || [];
-      if (buildText.trim()) write(colorizeDiagnostics(buildText));
       const errs = diagnostics.filter((d) => d.severity === 'error').length;
       const warns = diagnostics.filter((d) => d.severity === 'warning').length;
-      if (ev.ok) write(`<span class="t-ok">Build succeeded</span><span class="t-dim">${warns ? ` with ${warns} warning${warns > 1 ? 's' : ''}` : ''} (${(ev.seconds || 0).toFixed(1)}s)</span>\n`);
-      else write(`<span class="t-err">Build failed: ${errs || 1} error${errs === 1 ? '' : 's'}${warns ? `, ${warns} warning${warns > 1 ? 's' : ''}` : ''}</span>\n`);
+      // Compiler messages always show when the build fails (that's why nothing ran); warnings after a
+      // good build are in PROBLEMS, and in the terminal only with build steps on.
+      if (buildText.trim() && (!ev.ok || buildSteps)) write(colorizeDiagnostics(buildText));
+      if (ev.ok && (buildSteps || mode === 'build')) write(`<span class="t-ok">Build succeeded</span><span class="t-dim">${warns ? ` with ${warns} warning${warns > 1 ? 's' : ''}` : ''}${buildSteps ? ` (${(ev.seconds || 0).toFixed(1)}s)` : ''}</span>\n`);
+      else if (!ev.ok) write(`<span class="t-err">Build failed: ${errs || 1} error${errs === 1 ? '' : 's'}${warns ? `, ${warns} warning${warns > 1 ? 's' : ''}` : ''}</span>\n`);
       renderProblems();
       ACT.editor.setDiagnostics(diagnostics);
       last = { at: Date.now(), built: ev.ok, buildOutput: buildText, diagnostics, programOutput: '', exit: null };
@@ -103,18 +108,19 @@
       const t = clean(ev.text);
       programText += t;
       if (programText.length > 200000) programText = programText.slice(-150000);
-      write(esc(t), true);
+      write(esc(t));
     });
     ACT.native.on('run.exit', (ev) => {
       if (!mine(ev.runId)) return;
-      flushLine();
       if (ev.phase === 'run') {
-        let msg;
-        if (ev.signal) msg = `<span class="t-err">The program crashed: ${esc(ev.signal)}</span>`;
-        else if (ev.code === 0) msg = `<span class="t-dim">Program finished (exit code 0, ${(ev.seconds || 0).toFixed(2)}s)</span>`;
-        else msg = `<span class="t-warn">Program finished with exit code ${ev.code}</span>`;
-        if (programText && !programText.endsWith('\n')) write('\n');
-        write(msg + '\n');
+        let msg = '';
+        if (ev.signal === 'Stopped') msg = '<span class="t-dim">Program stopped.</span>';
+        else if (ev.signal) msg = `<span class="t-err">The program crashed: ${esc(ev.signal)}</span>`;
+        else if (ev.code !== 0) msg = `<span class="t-warn">Program finished with exit code ${ev.code}</span>`;
+        else if (buildSteps) msg = `<span class="t-dim">Program finished (exit code 0, ${(ev.seconds || 0).toFixed(2)}s)</span>`;
+        else if (!programText) msg = '<span class="t-dim">(The program didn\'t print anything.)</span>';
+        if (programText && !programText.endsWith('\n') && msg) write('\n');
+        if (msg) write(msg + '\n');
         if (last) last.exit = { code: ev.code, signal: ev.signal || null };
         if (ev.signal || /AddressSanitizer|runtime error:/.test(programText)) root.querySelector('[data-act="ask-error"]').hidden = false;
       }
@@ -144,7 +150,6 @@
     if (termEl.childNodes.length > 4000) { while (termEl.childNodes.length > 3000) termEl.removeChild(termEl.firstChild); }
     if (atBottom) termEl.parentElement.scrollTop = termEl.parentElement.scrollHeight;
   }
-  function flushLine() { lineBuf = ''; }
 
   function renderProblems() {
     const errs = diagnostics.filter((d) => d.severity === 'error').length;
@@ -164,23 +169,46 @@
         ACT.editor.revealLine(d.file, d.line, d.column);
       }));
     }
-    listeners.state.forEach((fn) => fn({ errors: errs, warnings: warns }));
+    stateListeners.forEach((fn) => fn({ errors: errs, warnings: warns }));
   }
 
   function show(tab) {
-    current = tab;
     tabsEl.querySelectorAll('.ptab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
     root.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== tab; });
     root.querySelector('[data-act="clear"]').hidden = tab === 'console';
   }
 
-  // The character's half: named after the character, hidden with no character.
+  // The character's window: named after the character, hidden with no character.
   function setScene(c) {
     root.querySelector('.out-scene').hidden = !c;
     root.querySelector('.out-split').hidden = !c;
     root.querySelector('.scene-name').textContent = c ? c.name.toUpperCase() : 'CHARACTER';
+    fitScene();
     ACT.scene.setVisible(!!c);
   }
+
+  // With a character, its window is exactly the size of its background (the DS screen, 256x192, at a
+  // whole-number scale), so there are no black bars: the top area's height snaps to that size and the
+  // terminal takes the rest of the width.
+  function fitScene() {
+    if (!root) return;
+    const scene = root.querySelector('.out-scene');
+    if (scene.hidden) { root.style.height = ''; scene.style.width = ''; return; }
+    const right = root.parentElement;
+    const ws = document.getElementById('workspace');
+    const pct = parseFloat(getComputedStyle(ws).getPropertyValue('--out-h')) || 50;
+    const want = right.clientHeight * pct / 100;
+    const head = scene.querySelector('.panel-tabs').offsetHeight || 35;
+    const dpr = window.devicePixelRatio || 1;
+    const outW = root.clientWidth;
+    const maxW = Math.max(128, Math.min(outW * 0.62, outW - 220));
+    let k = Math.max(1, Math.floor(Math.min((want - head) * dpr / 192, maxW * dpr / 256)));
+    while (k > 1 && head + (192 * k) / dpr > right.clientHeight - 164) k--;   // leave room for the chat
+    root.style.height = `${head + (192 * k) / dpr}px`;
+    scene.style.width = `${(256 * k) / dpr}px`;
+  }
+
+  function configure(o) { if ('buildSteps' in o) buildSteps = !!o.buildSteps; }
 
   function clear() {
     termEl.innerHTML = '';
@@ -198,9 +226,9 @@
     tab.hidden = !c;
     if (c) {
       tab.textContent = c.tab;
-      genesisEl.querySelector('.gen-title').textContent = c.title;
-      genesisEl.querySelector('.gen-body').textContent = c.body;
-      genesisEl.querySelector('.gen-screen').style.aspectRatio = c.aspect;
+      consoleEl.querySelector('.console-title').textContent = c.title;
+      consoleEl.querySelector('.console-body').textContent = c.body;
+      consoleEl.querySelector('.console-screen').style.aspectRatio = c.aspect;
     }
     show(c ? 'console' : 'terminal');
   }
@@ -212,7 +240,8 @@
     return id === runId;
   }
 
-  function begin() {
+  function begin(m) {
+    mode = m || 'run';
     minId = (runId || minId - 1) + 1;
     runId = null;
     programText = '';
@@ -232,7 +261,7 @@
   function setRunning(on) {
     running = on;
     if (!on) inputRow.hidden = true;
-    ACT.app && ACT.app.setRunning(on);
+    ACT.app.setRunning(on);
   }
 
   function reset() {
@@ -266,16 +295,12 @@
     return parts.join('\n');
   }
 
-  function problemsText() {
-    if (!last) return '';
-    if (!last.built || last.diagnostics.length) return last.buildOutput.slice(-2500);
-    return last.programOutput.slice(-2500);
-  }
+  // run.start's reply: the id of the run this page started (unless its first event already said so).
+  function setRunId(id) { if (runId == null) runId = id; }
 
   ACT.output = {
-    init, show, clear, setScene, begin, setRunId: (id) => { if (runId == null) runId = id; }, failStart, setConsole, reset, summary, problemsText,
-    onState: (fn) => listeners.state.push(fn),
+    init, show, clear, setScene, begin, setRunId, failStart, setConsole, reset, fitScene, configure, summary,
+    onState: (fn) => stateListeners.push(fn),
     get running() { return running; },
-    get current() { return current; },
   };
 })(window.ACT = window.ACT || {});

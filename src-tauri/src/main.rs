@@ -20,6 +20,8 @@ use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, Wind
 use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
 
 const APP_NAME: &str = "Ashley's Code Tutor";
+/// What's remembered about the window between launches.
+const WINDOW_STATE: StateFlags = StateFlags::SIZE.union(StateFlags::POSITION).union(StateFlags::MAXIMIZED);
 
 static QUIT_REQUESTED: AtomicBool = AtomicBool::new(false);
 static QUITTING: AtomicBool = AtomicBool::new(false);
@@ -27,7 +29,7 @@ static QUITTING: AtomicBool = AtomicBool::new(false);
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED).build())
+        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(WINDOW_STATE).build())
         .invoke_handler(tauri::generate_handler![bridge::bridge])
         .setup(|app| {
             events::init(app.handle().clone());
@@ -42,7 +44,7 @@ fn main() {
                 if ev.id().as_ref() == "quit" {
                     begin_quit(app);
                 } else {
-                    events::emit(json!({ "kind": "menu", "action": ev.id().as_ref() }));
+                    events::emit("menu", json!({ "action": ev.id().as_ref() }));
                 }
             });
 
@@ -68,7 +70,7 @@ fn main() {
                 }
             }
             let window = builder.build()?;
-            let _ = window.restore_state(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED);
+            let _ = window.restore_state(WINDOW_STATE);
             keep_running_in_background(&window);
             Ok(())
         })
@@ -118,7 +120,7 @@ pub fn quit_now(app: &AppHandle) {
     }
     runner::stop();
     tutor::stop_all();
-    let _ = app.save_window_state(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED);
+    let _ = app.save_window_state(WINDOW_STATE);
     app.exit(0);
 }
 

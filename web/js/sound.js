@@ -7,11 +7,7 @@
   let settings = { enabled: true, volume: 0.7, blips: true };
 
   function context() {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      ctx = new AC();
-    }
+    if (!ctx) ctx = new AudioContext();
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
   }
@@ -20,7 +16,6 @@
     if (buffers[name]) return Promise.resolve(buffers[name]);
     if (loading[name]) return loading[name];
     const c = context();
-    if (!c) return Promise.resolve(null);
     loading[name] = fetch(`sfx/${name}.wav`)
       .then((r) => r.arrayBuffer())
       .then((data) => new Promise((ok, bad) => c.decodeAudioData(data, ok, bad)))
@@ -33,7 +28,6 @@
     opts = opts || {};
     if (!settings.enabled) return;
     const c = context();
-    if (!c) return;
     const go = (buf) => {
       if (!buf) return;
       const src = c.createBufferSource();
@@ -59,5 +53,5 @@
   // Browsers start audio only after the first click or key press.
   ['mousedown', 'keydown'].forEach((t) => document.addEventListener(t, () => context(), { once: true, capture: true }));
 
-  ACT.sound = { play, blip, configure, preload, get settings() { return settings; } };
+  ACT.sound = { play, blip, configure, preload };
 })(window.ACT = window.ACT || {});

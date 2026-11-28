@@ -8,24 +8,22 @@ use serde_json::{json, Map, Value};
 use shared_child::SharedChild;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const LOOKUP_TOOLS: [&str; 3] = ["Read", "Grep", "Glob"];
 const WEB_TOOLS: [&str; 2] = ["WebSearch", "WebFetch"];
 
-static PROCESSES: Mutex<Option<HashMap<String, Arc<SharedChild>>>> = Mutex::new(None);
-static STOPPED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+/// The running replies, by the page's message id, and the ones the learner stopped.
+static PROCESSES: LazyLock<Mutex<HashMap<String, Arc<SharedChild>>>> = LazyLock::new(Default::default);
+static STOPPED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
-fn emit(id: &str, kind: &str, extra: Value) {
-    let mut ev = json!({ "kind": kind, "id": id });
-    if let (Some(obj), Value::Object(more)) = (ev.as_object_mut(), extra) {
-        obj.extend(more);
-    }
-    events::emit(ev);
+fn emit(id: &str, kind: &str, mut fields: Value) {
+    fields["id"] = json!(id);
+    events::emit(kind, fields);
 }
 
 // ---------- finding the CLI and signing in ----------
@@ -85,12 +83,12 @@ fn clean_env(cmd: &mut Command, extra: &[(&str, &str)]) {
     }
 }
 
-/// Runs a short CLI command and returns (exit code, stdout), giving up after `timeout`.
-fn run_quick(path: &PathBuf, args: &[&str], timeout: Duration) -> (i32, String) {
+/// Runs a short CLI command and returns what it printed, giving up after `timeout`.
+fn run_quick(path: &Path, args: &[&str], timeout: Duration) -> String {
     let mut cmd = Command::new(path);
     cmd.args(args).current_dir(store::tutor_dir()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     clean_env(&mut cmd, &[]);
-    let Ok(child) = SharedChild::spawn(&mut cmd) else { return (-1, String::new()) };
+    let Ok(child) = SharedChild::spawn(&mut cmd) else { return String::new() };
     let child = Arc::new(child);
     let watcher = child.clone();
     thread::spawn(move || {
@@ -107,15 +105,15 @@ fn run_quick(path: &PathBuf, args: &[&str], timeout: Duration) -> (i32, String) 
     if let Some(mut stdout) = child.take_stdout() {
         let _ = stdout.read_to_string(&mut out);
     }
-    let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
-    (code, out)
+    let _ = child.wait();
+    out
 }
 
 pub fn status() -> Value {
     let Some(path) = find_cli() else { return json!({ "found": false }) };
-    let (_, v) = run_quick(&path, &["--version"], Duration::from_secs(15));
+    let v = run_quick(&path, &["--version"], Duration::from_secs(15));
     let version = v.split_whitespace().next().unwrap_or("").to_string();
-    let (_, s) = run_quick(&path, &["auth", "status"], Duration::from_secs(15));
+    let s = run_quick(&path, &["auth", "status"], Duration::from_secs(15));
     let mut d = json!({ "found": true, "path": path.to_string_lossy(), "version": version });
     if let Some(signed) = serde_json::from_str::<Value>(&s).ok().and_then(|o| o.get("loggedIn").and_then(|v| v.as_bool())) {
         d["signedIn"] = json!(signed);
@@ -135,22 +133,22 @@ pub fn sign_in() -> bool {
 pub fn send(id: String, args: Map<String, Value>) -> Result<(), String> {
     let path = find_cli().ok_or_else(|| "Claude Code wasn't found. Install it from claude.com/code, then sign in.".to_string())?;
     thread::spawn(move || {
-        let _activity = crate::appicon::begin_activity("Tutor is replying");
+        let _activity = system::Activity::begin("Tutor is replying");
         run(&id, &path, &args);
     });
     Ok(())
 }
 
 pub fn stop(id: &str) {
-    STOPPED.lock().unwrap().get_or_insert_with(HashSet::new).insert(id.to_string());
-    let p = PROCESSES.lock().unwrap().as_ref().and_then(|m| m.get(id).cloned());
+    STOPPED.lock().unwrap().insert(id.to_string());
+    let p = PROCESSES.lock().unwrap().get(id).cloned();
     if let Some(p) = p {
         let _ = p.kill();
     }
 }
 
 pub fn stop_all() {
-    let all: Vec<String> = PROCESSES.lock().unwrap().as_ref().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+    let all: Vec<String> = PROCESSES.lock().unwrap().keys().cloned().collect();
     for id in all {
         stop(&id);
     }
@@ -160,7 +158,7 @@ fn arg_str(a: &Map<String, Value>, key: &str, default: &str) -> String {
     a.get(key).and_then(|v| v.as_str()).unwrap_or(default).to_string()
 }
 
-fn run(id: &str, path: &PathBuf, a: &Map<String, Value>) {
+fn run(id: &str, path: &Path, a: &Map<String, Value>) {
     let model = arg_str(a, "model", "claude-opus-5-5");
     let effort = arg_str(a, "effort", "");
     let system_prompt = arg_str(a, "system", "");
@@ -201,28 +199,28 @@ fn run(id: &str, path: &PathBuf, a: &Map<String, Value>) {
             return;
         }
     };
-    PROCESSES.lock().unwrap().get_or_insert_with(HashMap::new).insert(id.to_string(), child.clone());
-    STOPPED.lock().unwrap().get_or_insert_with(HashSet::new).remove(id);
+    PROCESSES.lock().unwrap().insert(id.to_string(), child.clone());
+    STOPPED.lock().unwrap().remove(id);
 
     if let Some(mut stdin) = child.take_stdin() {
         let _ = stdin.write_all(prompt.as_bytes());
     }
-    let err_text = Arc::new(Mutex::new(String::new()));
-    if let Some(mut stderr) = child.take_stderr() {
-        let sink = err_text.clone();
+    // Error messages, collected on their own thread (the first 20,000 characters are plenty).
+    let stderr_reader = child.take_stderr().map(|mut stderr| {
         thread::spawn(move || {
+            let mut text = String::new();
             let mut buf = [0u8; 4096];
             while let Ok(n) = stderr.read(&mut buf) {
                 if n == 0 {
                     break;
                 }
-                let mut s = sink.lock().unwrap();
-                if s.len() < 20000 {
-                    s.push_str(&String::from_utf8_lossy(&buf[..n]));
+                if text.len() < 20000 {
+                    text.push_str(&String::from_utf8_lossy(&buf[..n]));
                 }
             }
-        });
-    }
+            text
+        })
+    });
 
     let mut text = String::new();
     let mut messages = 0;
@@ -321,10 +319,9 @@ fn run(id: &str, path: &PathBuf, a: &Map<String, Value>) {
         }
     }
     let status = child.wait();
-    PROCESSES.lock().unwrap().as_mut().map(|m| m.remove(id));
-    let was_stopped = STOPPED.lock().unwrap().as_mut().map(|s| s.remove(id)).unwrap_or(false);
-    thread::sleep(Duration::from_millis(50));
-    let err_string = err_text.lock().unwrap().clone();
+    PROCESSES.lock().unwrap().remove(id);
+    let was_stopped = STOPPED.lock().unwrap().remove(id);
+    let err_string = stderr_reader.and_then(|t| t.join().ok()).unwrap_or_default();
 
     if was_stopped {
         emit(id, "tutor.done", json!({ "text": text, "stopped": true, "sessionId": new_session, "model": model_used }));

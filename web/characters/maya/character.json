@@ -21,8 +21,8 @@
     "pout": "pouting, a little annoyed or fake-sulky",
     "gasp": "hand over mouth, surprised",
     "sad": "head down, disappointed or sympathetic",
-    "surprised": "wide-eyed, caught off guard (a quiet 'huh?')",
-    "shocked": "big dramatic outburst, arms flung up (pair it with the shock sound)",
+    "surprised": "wide-eyed shock, for a second (rare: genuine surprise only)",
+    "shocked": "big dramatic outburst, arms flung up (rare: genuine shock only; pair it with the shock sound)",
     "scheming": "turned aside with a sly side-eye grin, teasing or up to something",
     "pensive": "turned aside, hand to cheek, quietly worried or lost in thought",
     "fond": "turned aside, hand on heart, warm and fond",
@@ -66,5 +66,9 @@
     "[determined] New goal: learn to whistle. [pout] Pfffff... [laugh] That was supposed to be a whistle.",
     "[normal] Just so you know, I'm not going anywhere. [cheerful] I'll be right here if you need a cheerleader!",
     "[scheming] If I hide a burger in the desk drawer and eat it right away, is it still a secret? [laugh] Asking for a friend."
-  ]
+  ],
+  "brief": {
+    "surprised": 1000,
+    "shocked": 900
+  }
 }

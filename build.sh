@@ -34,6 +34,10 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp src-tauri/target/release/act "$APP/Contents/MacOS/ACT"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# The version lives in one place, src-tauri/Cargo.toml.
+VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)
+plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$VERSION" "$APP/Contents/Info.plist"
 # The tutor's reference library (lesson roadmaps + researched notes).
 K="$APP/Contents/Resources/knowledge"
 mkdir -p "$K/genesis" "$K/nes"
@@ -43,7 +47,7 @@ if [ -f "knowledge/reports/Genesis 68k programming library.md" ]; then
   cp "knowledge/reports/Genesis 68k programming library.md" "$K/genesis/00-overview.md"
 fi
 cp knowledge/research_notes/"NES 6502 programming library"/*.md "$K/nes/"
-if [ ! -f Resources/AppIcon.icns ]; then ./tools/make_icon.sh; fi
+if [ ! -f Resources/AppIcon.icns ]; then python3 -I tools/make_icon.py; fi
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # ACT's first icon, offered as "Original" in Preferences > App icon.
 cp Resources/OriginalIcon.png "$APP/Contents/Resources/OriginalIcon.png"

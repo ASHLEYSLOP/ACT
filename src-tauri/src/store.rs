@@ -67,7 +67,7 @@ fn copy_dir(src: &Path, dest: &Path) -> io::Result<()> {
 }
 
 /// Resolves a relative path inside the data folder; refuses anything that escapes it.
-pub fn url(path: &str) -> Result<PathBuf, String> {
+pub fn resolve(path: &str) -> Result<PathBuf, String> {
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     if parts.is_empty() || parts.contains(&"..") || path.starts_with('/') || path.contains('\\') || path.contains(':') {
         return Err(format!("Bad path {path}"));
@@ -83,12 +83,12 @@ pub fn url(path: &str) -> Result<PathBuf, String> {
 }
 
 pub fn read(path: &str) -> Option<String> {
-    fs::read_to_string(url(path).ok()?).ok()
+    fs::read_to_string(resolve(path).ok()?).ok()
 }
 
 /// Writes a file whole: to a temporary name first, then renamed over the old one.
 pub fn write(path: &str, text: &str) -> Result<(), String> {
-    let u = url(path)?;
+    let u = resolve(path)?;
     if let Some(parent) = u.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -99,7 +99,7 @@ pub fn write(path: &str, text: &str) -> Result<(), String> {
 
 /// File names (not folders) directly inside a folder, sorted, without hidden files.
 pub fn list(path: &str) -> Vec<String> {
-    let Ok(u) = url(path) else { return vec![] };
+    let Ok(u) = resolve(path) else { return vec![] };
     let Ok(entries) = fs::read_dir(u) else { return vec![] };
     let mut names: Vec<String> = entries
         .filter_map(|e| e.ok())
@@ -113,7 +113,7 @@ pub fn list(path: &str) -> Vec<String> {
 
 /// Moves a file to the Trash (the Recycle Bin on Windows).
 pub fn remove(path: &str) -> Result<(), String> {
-    let u = url(path)?;
+    let u = resolve(path)?;
     if u.exists() {
         trash::delete(&u).map_err(|e| e.to_string())?;
     }
@@ -121,7 +121,7 @@ pub fn remove(path: &str) -> Result<(), String> {
 }
 
 pub fn reveal(path: &str) {
-    let u = url(path).unwrap_or_else(|_| root().clone());
+    let u = resolve(path).unwrap_or_else(|_| root().clone());
     let _ = fs::create_dir_all(&u);
     crate::system::reveal(&u);
 }

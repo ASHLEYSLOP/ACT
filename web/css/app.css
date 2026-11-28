@@ -127,6 +127,14 @@ body.at-home #topbar, body.at-home #workspace, body.at-home #statusbar { display
 .tb-run:hover { background: var(--accent-hover); }
 .tb-run:disabled { opacity: .45; cursor: default; }
 .tb-stop { background: #C72E2E; }
+/* The tutor character button (opens the character select screen). */
+.tb-char {
+  display: flex; align-items: center; gap: 7px; background: none; border: 1px solid var(--border-strong);
+  border-radius: 14px; padding: 2px 10px 2px 3px; color: var(--fg); font-size: 12px; margin-right: 4px;
+}
+.tb-char:hover { background: var(--bg-hover); }
+.tb-char img { width: 26px; height: 26px; margin: -2px 0; border-radius: 50%; background: #2a2f45; }
+.tb-char .cb-none { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--fg-dim); }
 
 /* ---------- workspace grid ---------- */
 #workspace {
@@ -158,6 +166,11 @@ body.rail-collapsed #workspace { --rail-w: 44px; }
 .tab-add { width: 34px; display: grid; place-items: center; color: var(--fg-dim); cursor: pointer; font-size: 16px; }
 .tab-add:hover { color: var(--fg-strong); }
 .tab-fill { flex: 1; }
+/* Editor action buttons at the right end of the file tabs (the minimap toggle). */
+.tab-action { flex: none; align-self: center; width: 26px; height: 24px; margin-right: 6px; padding: 0; border: none; border-radius: 4px;
+  background: none; color: var(--fg-faint); display: grid; place-items: center; cursor: pointer; }
+.tab-action:hover { background: var(--bg-hover); color: var(--fg-strong); }
+.tab-action.on { color: var(--fg); }
 #editor { flex: 1; min-height: 0; }
 
 .splitter-v { cursor: col-resize; background: var(--border); position: relative; }
@@ -165,16 +178,15 @@ body.rail-collapsed #workspace { --rail-w: 44px; }
 .splitter-h { height: 4px; cursor: row-resize; background: var(--border); flex: none; }
 .splitter-h:hover, body.dragging-h .splitter-h { background: var(--accent); }
 body.dragging-v, body.dragging-h { cursor: grabbing; }
-body.dragging-v iframe, body.dragging-v #editor, body.dragging-h #editor { pointer-events: none; }
+body.dragging-v #editor, body.dragging-h #editor { pointer-events: none; }
 
 #right { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-side); }
 #output { height: var(--out-h); flex: none; display: flex; flex-direction: row; min-height: 80px; }
 /* Top right: terminal tabs on the left, the tutor character (when there is one) always on the right. */
 .out-left { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.out-split { width: 4px; flex: none; cursor: col-resize; background: var(--border); }
-.out-split:hover, body.dragging-v .out-split { background: var(--accent); }
-.out-scene { width: var(--scene-w, 50%); flex: none; min-width: 0; display: flex; flex-direction: column; }
-.out-split[hidden], .out-scene[hidden] { display: none; }
+/* The character window is sized by output.js to exactly fit its background, so this line doesn't drag. */
+.out-split { width: 4px; flex: none; background: var(--border); }
+.out-scene { flex: none; min-width: 0; display: flex; flex-direction: column; }
 .scene-name { cursor: default; }
 #chat { flex: 1; min-height: 160px; display: flex; flex-direction: column; }
 
@@ -195,7 +207,7 @@ body.dragging-v iframe, body.dragging-v #editor, body.dragging-h #editor { point
 .picon:hover { background: var(--bg-hover); color: var(--fg-strong); }
 .picon[data-act="ask-error"] { border: 1px solid var(--border-strong); color: var(--fg); }
 .panel-body { flex: 1; min-height: 0; position: relative; }
-.term, .problems, .genesis { position: absolute; inset: 0; overflow: auto; }
+.term, .problems, .console-pane { position: absolute; inset: 0; overflow: auto; }
 .term { padding: 6px 12px 10px; outline: none; user-select: text; -webkit-user-select: text; background: var(--bg-side); }
 .term-out { margin: 0; font: 12px/18px Menlo, Monaco, "Courier New", monospace; white-space: pre-wrap; word-break: break-word; color: var(--fg); }
 .t-cmd { color: var(--fg-dim); }
@@ -218,12 +230,12 @@ body.dragging-v iframe, body.dragging-v #editor, body.dragging-h #editor { point
 .p-note .p-icon { color: var(--accent); }
 .p-msg { flex: 1; }
 .p-loc { color: var(--fg-faint); white-space: nowrap; }
-.genesis { display: grid; place-items: center; background: #000; }
+.console-pane { display: grid; place-items: center; background: #000; }
 /* The console screen keeps its shape (set per console in output.js) and fits the pane by its height. */
-.gen-screen { height: 96%; max-width: 96%; min-width: 0; min-height: 0; aspect-ratio: 320 / 224; overflow: hidden; background: #0c0c12; display: grid; place-items: center; border-radius: 4px; }
-.gen-msg { text-align: center; color: #9aa4b2; padding: 12px; max-width: 360px; font-size: 12px; }
-.gen-title { color: #fff; font-weight: 600; margin-bottom: 6px; }
-.gen-sub { font-size: 12px; margin-top: 8px; color: #6e7681; }
+.console-screen { height: 96%; max-width: 96%; min-width: 0; min-height: 0; aspect-ratio: 320 / 224; overflow: hidden; background: #0c0c12; display: grid; place-items: center; border-radius: 4px; }
+.console-msg { text-align: center; color: #9aa4b2; padding: 12px; max-width: 360px; font-size: 12px; }
+.console-title { color: #fff; font-weight: 600; margin-bottom: 6px; }
+.console-sub { font-size: 12px; margin-top: 8px; color: #6e7681; }
 
 /* ---------- chat ---------- */
 .chat-head { display: flex; align-items: center; gap: 6px; height: 35px; padding: 0 8px 0 18px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); flex: none; }
@@ -241,7 +253,7 @@ body.dragging-v iframe, body.dragging-v #editor, body.dragging-h #editor { point
 .chat-list { flex: 1; overflow-y: auto; padding: 14px 14px 8px; display: flex; flex-direction: column; gap: 10px; user-select: text; -webkit-user-select: text; }
 .chat-empty { color: var(--fg-faint); text-align: center; margin: auto; }
 .msg { display: flex; gap: 8px; max-width: 100%; }
-.msg.user { justify-content: flex-end; }
+.msg.user { justify-content: flex-end; align-items: flex-end; }
 .msg.user .bubble { background: var(--user-bubble); color: var(--user-bubble-fg, #fff); border-radius: 14px 14px 4px 14px; max-width: 82%; }
 .msg.user .bubble code { background: rgba(255,255,255,.16); color: inherit; }
 .msg.tutor .bubble { background: var(--tutor-bubble); border-radius: 14px 14px 14px 4px; max-width: calc(100% - 36px); min-width: 0; }
@@ -254,6 +266,10 @@ body.dragging-v iframe, body.dragging-v #editor, body.dragging-h #editor { point
   flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; align-self: flex-end;
   background: linear-gradient(135deg, #0078D4, #6B2FBA); color: #fff; font-weight: 700; font-size: 12px;
 }
+.avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+/* The character's face is a 52-pixel crop of the sheet, so at 26 points it's 1:1 on a Retina screen. */
+.avatar.char-av { background: #2a2f45; overflow: hidden; }
+.avatar.user-av { background: #5a6372; order: 2; }
 .bubble { padding: 8px 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .bubble p { margin: 0 0 8px; }
 .bubble p:last-child { margin-bottom: 0; }
@@ -309,6 +325,10 @@ body.dragging-v iframe, body.dragging-v #editor, body.dragging-h #editor { point
   flex: none; width: 34px; height: 34px; border-radius: 50%; border: none; background: var(--accent); color: #fff; font-size: 16px; font-weight: 700;
 }
 .chat-compose .stop { background: #C72E2E; font-size: 12px; }
+/* With a tutor character, replies type out (typewriter.js): parts not reached yet are hidden, and
+   markers for expressions and sound cues are never shown. */
+.tw-hide { display: none !important; }
+.act-ev { display: none; }
 
 /* ---------- lesson tabs (far right) ---------- */
 #rail { background: var(--bg-side); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
@@ -386,23 +406,6 @@ body.rail-collapsed #rail-toggle { transform: scaleX(-1); }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(100,100,100,.7); }
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* ---------- top bar: tutor character button ---------- */
-.tb-char {
-  display: flex; align-items: center; gap: 7px; background: none; border: 1px solid var(--border-strong);
-  border-radius: 14px; padding: 2px 10px 2px 3px; color: var(--fg); font-size: 12px; margin-right: 4px;
-}
-.tb-char:hover { background: var(--bg-hover); }
-.tb-char img { width: 26px; height: 26px; margin: -2px 0; border-radius: 50%; background: #2a2f45; }
-.tb-char .cb-none { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--fg-dim); }
-
-/* ---------- chat avatars ---------- */
-.msg.user { align-items: flex-end; gap: 8px; }
-.avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
-.avatar.char-av { background: #2a2f45; overflow: hidden; }
-/* The character's face is a 52-pixel crop of the sheet: shown at 26 points it's 1:1 on a Retina screen. */
-.avatar.char-av img { image-rendering: auto; }
-.avatar.user-av { background: #5a6372; order: 2; }
-
 /* ---------- character select (Street Fighter II style) ---------- */
 #select { position: fixed; inset: 0; display: none; z-index: 20; overflow: hidden;
   background: radial-gradient(ellipse at 30% 30%, #26346e 0%, #121838 55%, #070a1c 100%); color: #fff; }
@@ -473,7 +476,7 @@ body.at-select #home, body.at-select #topbar, body.at-select #workspace, body.at
 .vn-stage { position: absolute; inset: 0; overflow: hidden; cursor: pointer; user-select: none; }
 /* The DS screen (256x192 at a whole-number scale, sized by scene.js) centred in the window. The canvas draws
    the background and the sprite; the caption, box and flash sit on top of it. */
-.vn-screen { position: absolute; inset: 0; margin: auto; overflow: hidden; }
+.vn-screen { position: absolute; inset: 0; margin: auto; overflow: hidden; --px: 2px; }
 .vn-sprite { position: absolute; left: 0; top: 0; }
 /* Background switcher: two small see-through triangles in the window's top-right corner, on hover. */
 .vn-bgnav { position: absolute; top: 4px; right: 4px; display: flex; gap: 2px; opacity: 0; transition: opacity .15s; z-index: 3; }
@@ -488,7 +491,6 @@ body.at-select #home, body.at-select #topbar, body.at-select #workspace, body.at
 /* Idle chatter box, Nintendo DS Ace Attorney style. Sized from the DS pixel (--px, set from the
    sprite's scale) so it keeps the game's proportions (the box is the bottom third of the screen),
    but never smaller than comfortable reading size. Everything inside is in em of the text size. */
-.vn-screen { --px: 2px; }
 .vn-box { position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 38em;
   font: 500 max(13px, calc(var(--px) * 10.5))/1.5 ui-rounded, -apple-system, "Helvetica Neue", sans-serif;
   height: 5.7em; padding: .55em .85em 0;
@@ -513,7 +515,6 @@ body.at-select #home, body.at-select #topbar, body.at-select #workspace, body.at
 
 /* ---------- Preferences ---------- */
 #prefs { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.45); display: grid; place-items: center; }
-#prefs[hidden] { display: none !important; }
 .pf-card { width: min(560px, 92vw); max-height: 88vh; display: flex; flex-direction: column; border-radius: 10px;
   background: var(--bg-side); border: 1px solid var(--border-strong); box-shadow: var(--shadow); color: var(--fg); }
 .pf-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); font-weight: 600; color: var(--fg-strong); }
@@ -540,17 +541,12 @@ body.at-select #home, body.at-select #topbar, body.at-select #workspace, body.at
 .pf-inline { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
 .pf-inline input[type="number"] { width: 64px; }
 .pf-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); }
-
-/* ---------- typewriter (character replies type out in the chat) ---------- */
-.tw-hide { display: none !important; }
-.act-ev { display: none; }
-
-/* ---------- Preferences: app icon picker (as in AIM) and stepped sliders ---------- */
+/* App icon picker (as in AIM) and stepped sliders. */
 .icon-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
 .icon-pick .icon-choice { padding: 0; border: none; background: none; border-radius: 10px; width: 40px; height: 40px; outline: 2px solid transparent; outline-offset: 2px; }
 .icon-pick .icon-choice.selected { outline-color: var(--accent); }
-.icon-pick canvas, .icon-pick img { width: 40px; height: 40px; border-radius: 9px; display: block; image-rendering: pixelated; }
-.icon-pick img { image-rendering: auto; }
+.icon-pick canvas, .icon-pick img { width: 40px; height: 40px; border-radius: 9px; display: block; }
+.icon-pick canvas { image-rendering: pixelated; }
 .pf-slider { width: min(340px, 100%); margin: 8px 0 6px; }
 .pf-slider input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 18px; margin: 4px 0 0; background: transparent; }
 .pf-slider input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--border-strong); }
@@ -563,11 +559,10 @@ body.at-select #home, body.at-select #topbar, body.at-select #workspace, body.at
 
 /* ---------- About ---------- */
 #about { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.45); display: grid; place-items: center; }
-#about[hidden] { display: none !important; }
 .ab-card { width: min(420px, 92vw); padding: 26px 28px 20px; border-radius: 12px; text-align: center; display: flex; flex-direction: column; align-items: center;
   background: var(--bg-side); border: 1px solid var(--border-strong); box-shadow: var(--shadow); color: var(--fg); user-select: text; -webkit-user-select: text; }
-.ab-icon canvas, .ab-icon img { width: 112px; height: 112px; border-radius: 25px; display: block; image-rendering: pixelated; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
-.ab-icon img { image-rendering: auto; }
+.ab-icon canvas, .ab-icon img { width: 112px; height: 112px; border-radius: 25px; display: block; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.ab-icon canvas { image-rendering: pixelated; }
 .ab-name { margin-top: 14px; font-size: 19px; font-weight: 700; color: var(--fg-strong); }
 .ab-short { font-size: 11px; letter-spacing: 2px; color: var(--fg-faint); margin-top: 2px; }
 .ab-version { margin-top: 8px; font-size: 12.5px; color: var(--fg-dim); }

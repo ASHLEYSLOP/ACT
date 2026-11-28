@@ -18,16 +18,13 @@
     const fam = parts.shift() || '';
     return fam.charAt(0).toUpperCase() + fam.slice(1) + (parts.length ? ' ' + parts.join('.') : '');
   }
-  function aliasFor(model) {
-    const m = String(model || '').match(/^claude-([a-z]+)-/);
-    return m ? m[1] : model;
-  }
   const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
   let root, listEl, inputEl, sendBtn, stopBtn, modelSel, effortSel, statusEl, bannerEl;
-  let track = null;          // { id, ... }
+  let track = null;          // the open track: { id }
   let messages = [];
-  let busy = null;           // { id, msg }
+  let busy = null;           // the reply on its way: { id, msg, prompt, opts, attempts }
+  let lastFailed = null;     // the last request that failed (its error message has a Retry button)
   let tw = null;             // the typewriter printing the latest reply (character mode)
   let monaco = null;
 
@@ -195,8 +192,7 @@
 
   function setSettings(s) {
     resolved = Object.assign({}, s.resolved || {});
-    const alias = aliasFor(s.model);
-    if (MODELS.some((x) => x.id === alias)) modelSel.value = alias;
+    if (MODELS.some((x) => x.id === s.model)) modelSel.value = s.model;
     if (s.effort) effortSel.value = s.effort;
     labelModels();
   }
@@ -281,8 +277,8 @@
 
   // Emotes, sound cues and other invisible actions become hidden markers. One that sits inside a
   // sentence stays inside its paragraph (as a placeholder through markdown), so it doesn't split it.
-  function isMarker(a) { return a.type === 'emote' || a.type === 'sfx' || (a.type === 'highlight' && a.clear) || !KNOWN.has(a.type); }
   const KNOWN = new Set(['code', 'highlight', 'run', 'lesson', 'complete', 'add-lesson', 'emote', 'sfx']);
+  function isMarker(a) { return a.type === 'emote' || a.type === 'sfx' || (a.type === 'highlight' && a.clear) || !KNOWN.has(a.type); }
 
   function renderTutorBody(msg, streaming) {
     const segs = parse(msg.text, streaming);
@@ -334,13 +330,12 @@
           ${lines > 14 ? `<div class="cc-more" data-do="expand">Show all ${lines} lines</div>` : ''}
         </div>`;
       }
-      case 'highlight':
+      case 'highlight': {
         if (a.clear) return `<i class="act-ev" data-act="${idx}"></i>`;
-        {
-          const ln = String(a.lines || '').trim();
-          const what = /^\d+$/.test(ln) ? `line ${ln}` : `lines ${ln.replace('-', '–')}`;
-          return `<span class="chip hl-${esc(a.color || 'yellow')}" data-act="${idx}" data-do="rehighlight" data-mid="${msg.id}" data-idx="${idx}">◧ ${a.file ? esc(a.file) + ' ' : 'Highlighted '}${esc(what)}${a.note ? ': ' + esc(a.note) : ''}</span>`;
-        }
+        const ln = String(a.lines || '').trim();
+        const what = /^\d+$/.test(ln) ? `line ${ln}` : `lines ${ln.replace('-', '–')}`;
+        return `<span class="chip hl-${esc(a.color || 'yellow')}" data-act="${idx}" data-do="rehighlight" data-mid="${msg.id}" data-idx="${idx}">◧ ${a.file ? esc(a.file) + ' ' : 'Highlighted '}${esc(what)}${a.note ? ': ' + esc(a.note) : ''}</span>`;
+      }
       case 'run':
         return `<span class="chip" data-act="${idx}">▶ Ran your code</span>`;
       case 'lesson':
@@ -472,7 +467,8 @@
 
   function note(text) { return addMessage({ role: 'note', text }); }
 
-  // visible: what the chat shows (null for app-only messages, which show as a note instead).
+  // Sends a message to the tutor. opts.appMessage: it comes from ACT, not the learner (marked [ACT]);
+  // opts.note: show this note in the chat instead of the message.
   async function send(text, opts) {
     opts = opts || {};
     if (busy) return false;
@@ -631,13 +627,11 @@
     ACT.app.saveChat(messages.filter((m) => m.role !== 'error'));
   }
 
-  let lastFailed = null;
-
-  // A short summary of the recent conversation, for a fresh Claude session.
+  // The recent conversation, for a fresh Claude session (after a tutor change or a lost session).
   function recap() {
     const recent = messages.filter((m) => m.role === 'user' || m.role === 'tutor').slice(-16);
     if (!recent.length) return '';
-    return '[ACT] (Earlier conversation, recovered from the app because the saved session was lost:)\n' +
+    return '[ACT] (The conversation so far, carried over from an earlier session:)\n' +
       recent.map((m) => `${m.role === 'user' ? 'Learner' : 'Tutor'}: ${String(m.text).slice(0, 1500)}`).join('\n\n') + '\n\n';
   }
 
@@ -699,12 +693,8 @@
   }
 
   ACT.chat = {
-    init, load, send, note, banner, prefill, setSettings, parse, modelName, refresh, skipTyping,
+    init, load, send, note, banner, prefill, setSettings, modelName, refresh, skipTyping,
     get busy() { return !!busy; },
     get typing() { return !!tw && !tw.done; },
-    get model() { return modelSel.value; },
-    get effort() { return effortSel.value; },
-    focus: () => inputEl.focus(),
   };
-  ACT.MODELS = MODELS;
 })(window.ACT = window.ACT || {});

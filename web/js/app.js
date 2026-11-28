@@ -5,14 +5,13 @@
   const TRACKS = {
     c: { lang: 'c', file: 'main.c', icon: 'C', color: '#519aba', runnable: true },
     cpp: { lang: 'cpp', file: 'main.cpp', icon: 'C++', color: '#a074c4', runnable: true },
-    sgdk: { lang: 'sgdk', file: 'main.c', icon: 'SG', color: '#e06c75', runnable: false, genesis: true },
-    m68k: { lang: 'm68k', file: 'main.asm', icon: '68K', color: '#cc6d2e', runnable: false, genesis: true },
-    sonic: { lang: 'm68k', file: 'notes.asm', icon: 'S', color: '#3b82f6', runnable: false, genesis: true },
+    sgdk: { lang: 'sgdk', file: 'main.c', icon: 'SG', color: '#e06c75', runnable: false, console: 'genesis' },
+    m68k: { lang: 'm68k', file: 'main.asm', icon: '68K', color: '#cc6d2e', runnable: false, console: 'genesis' },
+    sonic: { lang: 'm68k', file: 'notes.asm', icon: 'S', color: '#3b82f6', runnable: false, console: 'genesis' },
     nes: { lang: 'asm6502', file: 'main.s', icon: 'NES', color: '#e5484d', runnable: false, console: 'nes' },
   };
   const ORDER = ['c', 'cpp', 'sgdk', 'm68k', 'sonic', 'nes'];
-  // Which console preview pane a track gets (none for C and C++).
-  const consoleOf = (id) => TRACKS[id].console || (TRACKS[id].genesis ? 'genesis' : null);
+  // TRACKS[id].console: the console preview tab a track gets (none for C and C++).
   const CONSOLE_NAMES = { genesis: 'Genesis', nes: 'NES' };
 
   let monaco = null;
@@ -21,6 +20,7 @@
     model: 'opus', effort: 'medium', resolved: {}, fontSize: 12, lastTrack: null, lessonsCollapsed: false,
     user: { name: '', avatar: null },
     editor: { minimap: true, wordWrap: false },
+    terminal: { buildSteps: false },   // also show the compiler command, build time and exit code
     sound: { enabled: true, volume: 0.7, blips: true },
     scene: { speed: 'normal', autoAdvance: true },
     appearance: { colors: 'vscode', icon: null },   // icon null = the one ACT ships with
@@ -33,6 +33,9 @@
   let saveTimer = null;
   let claude = { found: null };
   let runningNow = false;
+  let problems = { errors: 0, warnings: 0 };
+  // Settings made of several options, merged with the defaults above so new options get their default.
+  const GROUPS = ['user', 'editor', 'terminal', 'sound', 'scene', 'appearance'];
 
   const $ = (sel) => document.querySelector(sel);
 
@@ -41,11 +44,8 @@
   async function start() {
     ACT.ROADMAPS = window.ACT_ROADMAPS || {};
     const saved = await ACT.store.readJSON('settings.json', {});
-    for (const k of ['user', 'editor', 'sound', 'scene', 'appearance']) saved[k] = Object.assign({}, settings[k], saved[k] || {});
+    for (const k of GROUPS) saved[k] = Object.assign({}, settings[k], saved[k] || {});
     settings = Object.assign(settings, saved);
-    const m = String(settings.model || '').match(/^claude-([a-z]+)-/);
-    if (m) settings.model = m[1];
-    delete settings.characterOptions;   // character toggles from an earlier version
     ACT.sound.configure(settings.sound);
     ACT.scene.configure(settings.scene);
     applyTheme();
@@ -58,6 +58,7 @@
       ACT.languages.register(monaco);
       ACT.editor.init(monaco, $('#editor'), $('#tabs'), { theme: ACT.themes.editorTheme(monaco), fontSize: settings.fontSize, minimap: settings.editor.minimap, wordWrap: settings.editor.wordWrap });
       ACT.output.init($('#output'));
+      ACT.output.configure({ buildSteps: settings.terminal.buildSteps });
       ACT.chat.init(monaco, $('#chat'));
       ACT.chat.setSettings(settings);
       wire();
@@ -70,8 +71,8 @@
   // Light or dark follows the Mac; the colors are the theme picked in Preferences (themes.js).
   function applyTheme(colors) {
     document.documentElement.dataset.theme = themeName() === 'act-dark' ? 'dark' : 'light';
-    ACT.themes.apply(colors || (settings.appearance && settings.appearance.colors));
-    ACT.editor && ACT.editor.setTheme && monaco && ACT.editor.setTheme(ACT.themes.editorTheme(monaco));
+    ACT.themes.apply(colors || settings.appearance.colors);
+    if (monaco) ACT.editor.setTheme(ACT.themes.editorTheme(monaco));   // once the editor has loaded
   }
 
   async function saveSettings(patch) {
@@ -83,8 +84,8 @@
   function wire() {
     ACT.editor.on('change', () => { scheduleSave(); });
     ACT.editor.on('cursor', renderStatus);
-    ACT.editor.on('tabs', () => { setTitle(); renderStatus(); if (state) { state.openFile = state.openFile || {}; state.openFile[lessonId] = ACT.editor.active; } });
-    ACT.output.onState(renderStatus);
+    ACT.editor.on('tabs', () => { setTitle(); renderStatus(); if (state) state.openFile[lessonId] = ACT.editor.active; });
+    ACT.output.onState((counts) => { problems = counts; renderStatus(); });
 
     $('#home-btn').addEventListener('click', showHome);
     $('#char-btn').addEventListener('click', () => trackId && showSelect(trackId));
@@ -120,20 +121,20 @@
       case 'about': return ACT.about.show();
       case 'character': return trackId ? showSelect(trackId) : null;
       case 'word-wrap': return toggleWrap();
-      case 'minimap': return applyPreferences({ editor: Object.assign({}, settings.editor, { minimap: !settings.editor.minimap }) });
+      case 'minimap': return toggleMinimap();
       default: return null;
     }
   }
 
-  function toggleWrap() {
-    return applyPreferences({ editor: Object.assign({}, settings.editor, { wordWrap: !settings.editor.wordWrap }) });
-  }
+  function toggleWrap() { return applyPreferences({ editor: { wordWrap: !settings.editor.wordWrap } }); }
+  function toggleMinimap() { return applyPreferences({ editor: { minimap: !settings.editor.minimap } }); }
 
   // Saves Preferences and applies them right away.
   async function applyPreferences(d) {
-    for (const k of ['user', 'editor', 'sound', 'scene', 'appearance']) if (d[k]) settings[k] = Object.assign({}, settings[k], d[k]);
+    for (const k of GROUPS) if (d[k]) settings[k] = Object.assign({}, settings[k], d[k]);
     if (d.fontSize) { settings.fontSize = d.fontSize; ACT.editor.setFontSize(d.fontSize); }
     ACT.editor.setOptions({ minimap: settings.editor.minimap, wordWrap: settings.editor.wordWrap });
+    ACT.output.configure({ buildSteps: settings.terminal.buildSteps });
     ACT.sound.configure(settings.sound);
     ACT.scene.configure(settings.scene);
     applyTheme();
@@ -185,7 +186,7 @@
   }
 
   async function showHome() {
-    if (ACT.chat) await ACT.chat.skipTyping();
+    await ACT.chat.skipTyping();
     if (trackId) await saveNow();
     ACT.select.hide();
     ACT.scene.setCharacter(null);
@@ -255,7 +256,6 @@
     trackId = id;
     state = await ACT.store.readJSON(`tracks/${id}/state.json`, null) || { current: null, started: {}, done: {}, added: [], openFile: {} };
     if (choice) state.character = choice;
-    if (state.character) delete state.character.options;   // character toggles from an earlier version
     state.started = state.started || {};
     state.done = state.done || {};
     state.added = state.added || [];
@@ -266,18 +266,16 @@
     document.body.classList.toggle('rail-collapsed', !!settings.lessonsCollapsed);
     $('#track-name').textContent = ACT.ROADMAPS[id].name;
     ACT.output.reset();
-    ACT.output.setConsole(consoleOf(id));
+    ACT.output.setConsole(TRACKS[id].console);
     $('#run-btn').disabled = !TRACKS[id].runnable;
-    $('#run-btn').title = TRACKS[id].runnable ? 'Run (⌘R)' : `Running ${CONSOLE_NAMES[consoleOf(id)] || ''} code arrives in a later version of ACT`;
+    $('#run-btn').title = TRACKS[id].runnable ? 'Run (⌘R)' : `Running ${CONSOLE_NAMES[TRACKS[id].console]} code arrives in a later version of ACT`;
     const c = character();
     ACT.scene.setCharacter(c);
     ACT.output.setScene(c);
     renderCharButton();
     if (c) {
       // Give the scene room, unless you've already sized the panes yourself.
-      let savedLayout = {};
-      try { savedLayout = JSON.parse(localStorage.getItem('act.layout') || '{}'); } catch (e) { /* ignore */ }
-      if (!savedLayout.top) $('#workspace').style.setProperty('--out-h', '50%');
+      if (!savedLayout().top) $('#workspace').style.setProperty('--out-h', '50%');
       ACT.sound.preload(['blipfemale', 'blipmale', 'typwriter', 'realization', 'shock', 'happyping', 'evidenceshoop', 'pageturn']);
       ACT.sound.play('scenechange', { volume: 0.6 });
     }
@@ -437,7 +435,7 @@
     delete state.done[lessonId];
     const id = lessonId;
     lessonId = null;
-    await switchLesson(id, { opening: false });
+    await switchLesson(id);
   }
 
   function fileIsEmpty(name) {
@@ -459,11 +457,11 @@
   async function run(mode, opts) {
     if (!trackId) return;
     if (!TRACKS[trackId].runnable) {
-      if (!(opts && opts.fromTutor) && consoleOf(trackId)) ACT.output.show('console');
+      if (!(opts && opts.fromTutor)) ACT.output.show('console');
       return;
     }
     await saveNow();
-    ACT.output.begin();
+    ACT.output.begin(mode);
     try {
       const id = await ACT.native.call('run.start', { track: trackId, lang: TRACKS[trackId].lang, files: ACT.editor.getFiles(), mode });
       ACT.output.setRunId(id);
@@ -501,8 +499,7 @@
   // Changes when the character or the Special Instructions change; the tutor then starts a fresh
   // conversation, because Claude keeps a conversation's instructions fixed.
   function personaKey() {
-    const ch = state && state.character;
-    const who = ch && ch.id && character() ? ch.id : 'none';
+    const who = character() ? character().id : 'none';
     const extra = specialInstructions();
     if (!extra) return who;
     let h = 5381;
@@ -561,9 +558,7 @@
   function renderStatus() {
     if (!trackId) return;
     const c = ACT.editor.cursor();
-    const diags = document.querySelectorAll('.p-row.p-error').length;
-    const warns = document.querySelectorAll('.p-row.p-warning').length;
-    $('#status-problems').innerHTML = `<span>⊗ ${diags}</span><span>⚠ ${warns}</span>`;
+    $('#status-problems').innerHTML = `<span>⊗ ${problems.errors}</span><span>⚠ ${problems.warnings}</span>`;
     const l = currentLesson();
     $('#status-lesson').textContent = l ? `${ACT.ROADMAPS[trackId].name} · Lesson ${l.number}` : '';
     $('#status-run').textContent = runningNow ? '● Running' : '';
@@ -591,12 +586,16 @@
   }
   function closePopup() { if (popup) { popup.remove(); popup = null; } }
 
+  // Pane sizes you dragged: { right: width in pixels, top: height in percent }.
+  function savedLayout() {
+    try { return JSON.parse(localStorage.getItem('act.layout') || '{}'); } catch (e) { return {}; }
+  }
+
   function setupSplitters() {
     const ws = $('#workspace');
-    const saved = (() => { try { return JSON.parse(localStorage.getItem('act.layout') || '{}'); } catch (e) { return {}; } })();
+    const saved = savedLayout();
     if (saved.right) ws.style.setProperty('--right-w', saved.right + 'px');
     if (saved.top) ws.style.setProperty('--out-h', saved.top + '%');
-    if (saved.scene) ws.style.setProperty('--scene-w', saved.scene + '%');
     const save = (k, v) => { try { saved[k] = v; localStorage.setItem('act.layout', JSON.stringify(saved)); } catch (e) { /* ignore */ } };
 
     $('#split-v').addEventListener('mousedown', (e) => {
@@ -612,20 +611,6 @@
       document.addEventListener('mousemove', move);
       document.addEventListener('mouseup', up);
     });
-    // Between the terminal tabs and the character (top right).
-    $('#split-scene').addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      document.body.classList.add('dragging-v');
-      const box = $('#output').getBoundingClientRect();
-      const move = (ev) => {
-        const pct = Math.max(25, Math.min(75, ((box.right - ev.clientX) / box.width) * 100));
-        ws.style.setProperty('--scene-w', pct + '%');
-        save('scene', pct);
-      };
-      const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); document.body.classList.remove('dragging-v'); };
-      document.addEventListener('mousemove', move);
-      document.addEventListener('mouseup', up);
-    });
     $('#split-h').addEventListener('mousedown', (e) => {
       e.preventDefault();
       document.body.classList.add('dragging-h');
@@ -634,6 +619,7 @@
         const pct = Math.max(15, Math.min(80, ((ev.clientY - box.top) / box.height) * 100));
         ws.style.setProperty('--out-h', pct + '%');
         save('top', pct);
+        ACT.output.fitScene();
       };
       const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); document.body.classList.remove('dragging-h'); };
       document.addEventListener('mousemove', move);
@@ -642,12 +628,13 @@
   }
 
   ACT.app = {
-    start, saveSettings, run, stop, setRunning, switchLesson, completeLesson, addLesson, lessonById,
+    saveSettings, run, stop, setRunning, switchLesson, completeLesson, addLesson, lessonById,
     currentLessonId, trackState, saveState, saveChat, systemPrompt, buildContext, applyCode, fileIsEmpty,
     askAboutSelection, askAboutProblem, newFile, deleteFile, checkClaude, popupMenu,
-    showHome, character, personaKey, applyPreferences, previewColors: (id) => applyTheme(id),
+    showHome, character, personaKey, applyPreferences, toggleWrap, toggleMinimap,
+    previewColors: applyTheme,
     settings: () => settings,
-    flush: saveNow,
+    flush: saveNow,   // called before quitting
   };
 
   document.addEventListener('DOMContentLoaded', start);

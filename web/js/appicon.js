@@ -101,6 +101,15 @@
     return c;
   }
 
+  // The icon to show in Preferences and About: "Original" is a picture from the app, the rest are drawn.
+  function picture(icon) {
+    if (icon.id !== 'original') return pixels(icon);
+    const img = document.createElement('img');
+    img.alt = '';
+    ACT.native.call('app.originalIcon').then((b64) => { if (b64) img.src = `data:image/png;base64,${b64}`; }).catch(() => {});
+    return img;
+  }
+
   // A 1024-pixel Mac app icon (rounded square with a soft shadow), as base64 PNG.
   function png(icon) {
     const S = 1024, inset = 92, size = 840, r = 188;
@@ -139,5 +148,5 @@
     return ACT.native.call('app.setIcon', { png: png(icon), save: !!save });
   }
 
-  ACT.appIcon = { ICONS, SHIPPED, find, pixels, png, apply };
+  ACT.appIcon = { ICONS, SHIPPED, find, picture, apply };
 })(window.ACT = window.ACT || {});

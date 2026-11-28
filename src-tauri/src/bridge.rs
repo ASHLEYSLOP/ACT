@@ -7,9 +7,6 @@ use serde_json::{json, Map, Value};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-/// Build number shown in About (the version comes from tauri.conf.json).
-pub const BUILD: &str = "7";
-
 #[tauri::command]
 pub async fn bridge(app: AppHandle, cmd: String, args: Value) -> Result<Value, String> {
     let a = args.as_object().cloned().unwrap_or_default();
@@ -73,8 +70,8 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
             system::open_url(&s("url")?);
             Ok(json!(true))
         }
+        // The version in src-tauri/Cargo.toml, e.g. "0.7.0".
         "app.version" => Ok(json!(app.package_info().version.to_string())),
-        "app.info" => Ok(json!({ "version": app.package_info().version.to_string(), "build": BUILD })),
         "app.setTitle" => {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_title(&s("title")?);

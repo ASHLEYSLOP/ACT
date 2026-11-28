@@ -5,15 +5,14 @@
 
   async function show() {
     root = document.getElementById('about');
-    const info = await ACT.native.call('app.info').catch(() => ({}));
-    const short = String(info.version || '').replace(/\.0$/, '');   // "0.7.0" -> "0.7"
-    const version = short ? `Version ${short}${info.build ? ` (build ${info.build})` : ''}` : '';
+    const full = await ACT.native.call('app.version').catch(() => '');
+    const short = String(full).replace(/\.0$/, '');   // "0.7.0" -> "0.7"
     root.innerHTML = `
       <div class="ab-card" role="dialog" aria-label="About Ashley's Code Tutor">
         <div class="ab-icon"></div>
         <div class="ab-name">Ashley's Code Tutor</div>
         <div class="ab-short">ACT</div>
-        <div class="ab-version">${esc(version)}</div>
+        <div class="ab-version">${short ? `Version ${esc(short)}` : ''}</div>
         <div class="ab-made">Vibe-coded by Ashley Rojas with Claude.</div>
         <div class="ab-what">Learn to program from your first line of C to Sega Genesis homebrew and Sonic ROM hacks,
           with a tutor that writes, highlights and runs code alongside you.</div>
@@ -24,15 +23,8 @@
         </div>
         <button class="ab-ok">OK</button>
       </div>`;
-    // The icon you picked in Preferences (or the one ACT ships with), drawn sharp.
-    const pick = ACT.appIcon.find((ACT.app.settings().appearance || {}).icon);
-    const box = root.querySelector('.ab-icon');
-    if (pick.id === 'original') {
-      const img = document.createElement('img');
-      img.alt = '';
-      ACT.native.call('app.originalIcon').then((b64) => { if (b64) img.src = `data:image/png;base64,${b64}`; }).catch(() => {});
-      box.appendChild(img);
-    } else box.appendChild(ACT.appIcon.pixels(pick));
+    // The icon you picked in Preferences (or the one ACT ships with).
+    root.querySelector('.ab-icon').appendChild(ACT.appIcon.picture(ACT.appIcon.find(ACT.app.settings().appearance.icon)));
     root.querySelector('.ab-ok').addEventListener('click', hide);
     root.onmousedown = (e) => { if (e.target === root) hide(); };
     root.hidden = false;

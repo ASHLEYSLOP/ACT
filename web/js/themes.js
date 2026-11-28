@@ -107,7 +107,6 @@
     if (current === 'vscode' || !monaco) return dark ? 'act-dark' : 'act-light';
     const p = PALETTES[current][dark ? 'dark' : 'light'];
     const name = `act-${current}-${dark ? 'dark' : 'light'}`;
-    const a = (hex, alpha) => hex + alpha;
     monaco.editor.defineTheme(name, {
       base: dark ? 'vs-dark' : 'vs',
       inherit: true,
@@ -135,13 +134,13 @@
         'editorHoverWidget.background': p.panel2,
         'editorHoverWidget.border': p.lineStrong,
         'focusBorder': p.accent,
-        'scrollbarSlider.background': a(p.muted, '44'),
-        'scrollbarSlider.hoverBackground': a(p.muted, '77'),
-        'scrollbarSlider.activeBackground': a(p.muted, '99'),
+        'scrollbarSlider.background': p.muted + '44',        // #rrggbb + alpha
+        'scrollbarSlider.hoverBackground': p.muted + '77',
+        'scrollbarSlider.activeBackground': p.muted + '99',
       },
     });
     return name;
   }
 
-  ACT.themes = { LIST, apply, editorTheme, get current() { return current; } };
+  ACT.themes = { LIST, apply, editorTheme };
 })(window.ACT = window.ACT || {});

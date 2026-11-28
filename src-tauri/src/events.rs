@@ -1,6 +1,6 @@
-//! Sends events to the page: ACT.native.receive({kind, ...}).
+//! Sends events to the page: ACT.native.on(kind, ...) receives them.
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::sync::OnceLock;
 use tauri::{AppHandle, Emitter};
 
@@ -10,9 +10,10 @@ pub fn init(app: AppHandle) {
     let _ = APP.set(app);
 }
 
-/// `event` is a JSON object with a "kind" field, e.g. {"kind": "run.out", "runId": 3, "text": "hi"}.
-pub fn emit(event: Value) {
+/// `fields` is a JSON object; the page gets it with "kind" added, e.g. {"kind": "run.out", "runId": 3, "text": "hi"}.
+pub fn emit(kind: &str, mut fields: Value) {
+    fields["kind"] = json!(kind);
     if let Some(app) = APP.get() {
-        let _ = app.emit("act", event);
+        let _ = app.emit("act", fields);
     }
 }

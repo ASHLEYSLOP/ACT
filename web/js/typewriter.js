@@ -20,6 +20,7 @@
     constructor(opts) {
       this.o = opts;
       this.bubble = opts.bubble;
+      this.html = null;        // the reply so far, as HTML
       this.n = 0;              // steps shown so far
       this.steps = [];
       this.texts = [];         // [{node, full, start}]

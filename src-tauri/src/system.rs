@@ -1,4 +1,5 @@
-//! Small operating-system helpers: opening links, showing files, test/dev switches, the resources folder.
+//! Small operating-system helpers: opening links, showing files, test/dev switches, the resources folder,
+//! and keeping the Mac from napping ACT while the tutor replies.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -61,5 +62,36 @@ pub fn is_executable(path: &Path) -> bool {
     #[cfg(not(unix))]
     {
         path.is_file()
+    }
+}
+
+/// While one of these is alive, macOS doesn't slow ACT down in the background (App Nap). Ends when dropped.
+#[cfg(target_os = "macos")]
+pub struct Activity(objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2_foundation::NSObjectProtocol>>);
+
+#[cfg(target_os = "macos")]
+impl Activity {
+    pub fn begin(reason: &str) -> Activity {
+        use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+        let token = NSProcessInfo::processInfo()
+            .beginActivityWithOptions_reason(NSActivityOptions::UserInitiatedAllowingIdleSystemSleep, &NSString::from_str(reason));
+        Activity(token)
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Activity {
+    fn drop(&mut self) {
+        unsafe { objc2_foundation::NSProcessInfo::processInfo().endActivity(&self.0) };
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub struct Activity;
+
+#[cfg(not(target_os = "macos"))]
+impl Activity {
+    pub fn begin(_reason: &str) -> Activity {
+        Activity
     }
 }

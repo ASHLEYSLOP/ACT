@@ -31,7 +31,7 @@
     return libs.map((l) => `- ${l}`).join('\n') + '\n- knowledge/curriculum/roadmaps.json: every track\'s roadmap';
   }
 
-  function roadmapText(trackId, lessons) {
+  function roadmapText(lessons) {
     return lessons.map((l, i) => `${i + 1}. [${l.id}] ${l.title}${l.added ? ' (detour added by you)' : ''} — ${(l.goals || []).join('; ')}`).join('\n');
   }
 
@@ -91,7 +91,7 @@ ${libraryText(trackId)}
 - You can't edit files or run commands yourself; use the markup above.
 
 # Roadmap for this track (${track.name})
-${roadmapText(trackId, lessons)}
+${roadmapText(lessons)}
 
 # Other tracks in ACT
 ${others}${persona ? '\n\n' + persona : ''}`;
@@ -109,7 +109,7 @@ ${others}${persona ? '\n\n' + persona : ''}`;
     const parts = [];
     parts.push(learnerName ? `Learner's name: ${learnerName}` : "Learner's name: not given (don't use a name)");
     parts.push(`Track: ${track.name}`);
-    if (lessons && lessons.some((l) => l.added)) parts.push(`Roadmap now (includes detours you added):\n${roadmapText(trackId, lessons)}`);
+    if (lessons && lessons.some((l) => l.added)) parts.push(`Roadmap now (includes detours you added):\n${roadmapText(lessons)}`);
     if (done && done.length) parts.push(`Lessons finished: ${done.join(', ')}`);
     parts.push(`Current lesson: ${index + 1} of ${total} [${lesson.id}] "${lesson.title}" — status: ${status}`);
     parts.push(`Lesson goals: ${(lesson.goals || []).join('; ')}`);

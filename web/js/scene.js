@@ -1,5 +1,5 @@
-// The character scene (a tab in the top-right pane): the tutor character standing on a stage,
-// Ace Attorney style. While the tutor's reply types out in the chat, the character's mouth moves
+// The character's window (the right side of the top-right pane): the tutor character on a DS-sized
+// screen with a background, Ace Attorney style. While the tutor's reply types out in the chat, the character's mouth moves
 // with it, and <act:emote/> / <act:sfx/> change the sprite and play effects as the text reaches
 // them (chat.js drives that through talk/emote/sfx).
 //
@@ -11,11 +11,11 @@
   const esc = (s) => ACT.util.escapeHTML(s);
 
   // Ace Attorney's text pace, measured from the DS game: about 34 characters a second, no stop
-  // at commas, a short beat after a sentence ends.
-  const SPEEDS = { slow: 46, normal: 29, fast: 15, instant: 0 };
-  const PAUSE_SCALE = { slow: 1.4, normal: 1, fast: 0.5, instant: 0 };
+  // at commas, a short beat after a sentence ends. Preferences > Dialog speed picks one.
+  const SPEEDS = { normal: 29, fast: 15, instant: 0 };        // milliseconds per character
+  const PAUSE_SCALE = { normal: 1, fast: 0.5, instant: 0 };   // how long the pauses are
   const SENTENCE_PAUSE = 300;
-  const LINES = 3;
+  const ROWS = 3;                    // lines of text in the chatter box
 
   let IDLE_FIRST = 5 * 60 * 1000;     // quiet time before the first line
   let IDLE_EVERY = 5 * 60 * 1000;     // a new line this often while it stays quiet
@@ -31,7 +31,7 @@
   let root, stage, screenEl, canvas, box, nameEl, textEl, arrow, captionEl, flashEl;
   let player = null;
   let char = null;
-  let settings = { speed: 'normal', autoAdvance: true };
+  let settings = { speed: 'normal', autoAdvance: true, background: 'lake' };
   let visible = false;
 
   // ---------- shared text timing (also used by the chat) ----------
@@ -86,7 +86,7 @@
     stage.addEventListener('click', (e) => {
       if (e.target.closest('.vn-bgnav')) return;
       if (!box.hidden) advance();
-      else if (ACT.chat && ACT.chat.typing) ACT.chat.skipTyping();
+      else if (ACT.chat.typing) ACT.chat.skipTyping();
     });
     new ResizeObserver(layout).observe(stage);
     document.addEventListener('visibilitychange', () => {
@@ -134,7 +134,7 @@
     const r = stage.getBoundingClientRect();
     if (!r.width || !r.height) return;
     player.fit(r.width, r.height);
-    // The DS screen sits in the middle of the window at a whole-number scale (black around it).
+    // The DS screen at a whole-number scale (output.js sizes the window to fit it exactly).
     screenEl.style.width = canvas.style.width;
     screenEl.style.height = canvas.style.height;
     // One "screen pixel" of the DS, in CSS pixels: the box and caption are sized in it so they
@@ -162,12 +162,10 @@
     if (char && !document.hidden) idleTimer = setTimeout(chatter, IDLE_FIRST);
   }
 
-  function lines() { return char ? (char.chatter || []).slice() : []; }
-
   // Lines come out of a shuffled bag, so none repeats until all have been said.
   function nextLine() {
     if (!bag.length) {
-      bag = lines().slice();
+      bag = (char.chatter || []).slice();
       for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
     }
     return bag.pop() || '';
@@ -176,7 +174,7 @@
   function chatter(line) {
     idleTimer = null;
     if (!char) return;
-    if (ACT.chat && (ACT.chat.busy || ACT.chat.typing)) { activity(); return; }
+    if (ACT.chat.busy || ACT.chat.typing) { activity(); return; }
     const text = typeof line === 'string' ? line : nextLine();
     if (!text) return;
     endChatter();
@@ -231,21 +229,21 @@
   // Splits the line into pages of three lines, the way the games' text box does.
   function paginate(script) {
     const pages = [];
-    let lines = [''];
+    let rows = [''];
     let start = 0;
     let pos = 0;
     const flush = (end) => {
-      const t = lines.join('\n').trim();
+      const t = rows.join('\n').trim();
       if (t) pages.push({ text: t, start, end });
-      lines = [''];
+      rows = [''];
       start = end;
     };
     for (const w of script.text.split(' ')) {
-      const cur = lines[lines.length - 1];
+      const cur = rows[rows.length - 1];
       const next = cur ? `${cur} ${w}` : w;
       if (next.length > charsPerLine && cur) {
-        if (lines.length >= LINES) { flush(pos); lines[0] = w; } else lines.push(w);
-      } else lines[lines.length - 1] = next;
+        if (rows.length >= ROWS) { flush(pos); rows[0] = w; } else rows.push(w);
+      } else rows[rows.length - 1] = next;
       pos += w.length + 1;
     }
     flush(script.text.length + 1);
@@ -397,14 +395,11 @@
   }
 
   ACT.scene = {
-    BACKGROUNDS, background, switchBackground,
-    init, configure, setCharacter, setVisible, layout, talk, emote, sfx, caption, activity,
-    chatter, endChatter, charDelay, pauseLength, typingOn,
-    react: sfx,
-    // For tests: shorter idle times (milliseconds).
+    init, configure, setCharacter, setVisible, talk, emote, sfx, caption, activity,
+    charDelay, pauseLength, typingOn,
+    // For tests.
+    chatter,
     setIdleTiming(first, every, showFor) { IDLE_FIRST = first; IDLE_EVERY = every; SHOW_FOR = showFor; activity(); },
-    get character() { return char; },
-    get visible() { return visible; },
     get chattering() { return !!box && !box.hidden; },
     get emotion() { return player ? player.emotion : null; },
   };

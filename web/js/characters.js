@@ -1,17 +1,17 @@
-// Tutor characters: the registry (built from web/characters/*/character.json + atlas.json),
-// what the tutor is told about playing them, and a sprite player that animates a character on a canvas the way
-// Ace Attorney does: blinking while idle, mouth flapping while text prints, one-off intros.
+// Tutor characters: the registry (built by build.sh from web/characters/*/character.json + atlas.json),
+// what the tutor is told about playing them, and a sprite player that animates a character on a canvas
+// the way Ace Attorney does: blinking while idle, mouth flapping while text prints, one-off intros.
 (function (ACT) {
   function list() { return (window.ACT_CHARACTERS || []).slice(); }
   function get(id) { return list().find((c) => c.id === id) || null; }
-  function atlasURL(c) { return `characters/${c.id}/atlas.png`; }
   function avatarURL(c) { return `characters/${c.id}/avatar.png`; }
 
+  // Each character's sprite sheet, loaded once.
   const images = {};
   function image(c) {
     if (!images[c.id]) {
       const img = new Image();
-      img.src = atlasURL(c);
+      img.src = `characters/${c.id}/atlas.png`;
       images[c.id] = img;
     }
     return images[c.id];
@@ -38,6 +38,8 @@
       this.bg = null;         // background Image (screen mode)
       this.char = null;
       this.emotion = null;
+      this.returnTo = null;   // what a brief expression goes back to
+      this.revertAt = 0;      // when it does (0 = not yet timed)
       this.talking = false;
       this.queue = null;      // intro frames still to play
       this.frame = 0;
@@ -46,6 +48,8 @@
       this.blinkStep = -1;
       this.talkStep = 0;
       this.k = 1;             // screen pixels per sprite pixel
+      this.ox = 0;            // where the sprite's top-left corner is drawn, in screen pixels
+      this.oy = 0;
       this.box = null;        // last fit() size, CSS pixels
       this.raf = null;
     }
@@ -62,10 +66,18 @@
       this.start();
     }
 
+    // Brief expressions (character.json "brief", e.g. a wide-eyed shock) play, hold for their time,
+    // then go back to the expression from before.
+    briefTime(name) { return (this.char && this.char.brief && this.char.brief[name]) || 0; }
+
     setEmotion(name) {
       if (!this.char) return;
       const e = this.char.atlas.emotions[name];
       if (!e || name === this.emotion) return;
+      if (this.briefTime(name)) {
+        if (!this.briefTime(this.emotion)) this.returnTo = this.emotion;
+      } else this.returnTo = null;
+      this.revertAt = 0;
       this.emotion = name;
       this.queue = e.intro ? e.intro.slice() : null;
       this.blinkStep = -1;
@@ -156,6 +168,18 @@
     tick(now) {
       if (!this.char || !this.emotion) return;
       const e = this.char.atlas.emotions[this.emotion];
+      // A brief expression starts its clock once its intro has played, then goes back.
+      const brief = this.briefTime(this.emotion);
+      if (brief && !(this.queue && this.queue.length)) {
+        if (!this.revertAt) this.revertAt = now + brief;
+        else if (now >= this.revertAt) {
+          const back = this.returnTo || this.char.defaultEmotion || Object.keys(this.char.atlas.emotions)[0];
+          this.returnTo = null;
+          this.revertAt = 0;
+          this.setEmotion(back);
+          return;
+        }
+      }
       if (now < this.nextAt) return;
       const before = this.frame;
       if (this.queue && this.queue.length) {
@@ -205,6 +229,7 @@
   function rolePrompt(c, instructions) {
     if (!c) return '';
     const emotions = Object.entries(c.emotions || {}).map(([k, v]) => `${k} (${v})`).join(', ');
+    const brief = Object.keys(c.brief || {});
     const extra = String(instructions || '').trim();
     return `# Roleplay: you are ${c.fullName || c.name}
 The learner picked a tutor character. Play ${c.name} while you teach.
@@ -212,10 +237,11 @@ The learner picked a tutor character. Play ${c.name} while you teach.
 - You are still first and foremost the tutor. The roleplay is set dressing: short in-character reactions, a line of banter between steps, ${c.name}'s voice and attitude. It must never slow the lesson down, hide information, or replace an explanation.
 - Your messages type out in the chat at Ace Attorney's text speed, with voice blips, while ${c.name}'s sprite talks on screen. Keep sentences short and spoken-sounding, and keep messages reasonably brief so the learner isn't left waiting on a wall of text. Code still goes in the editor with the markup, and code cards appear instantly.
 - Stay PG and kind. Don't claim to be a real person outside the story.
-- Set ${c.name}'s expression with <act:emote name="..."/> placed right before the sentence it belongs to. Use one at the start of most messages and change it when the mood changes. Expressions: ${emotions}.
+- Set ${c.name}'s expression with <act:emote name="..."/> placed right before the sentence it belongs to. Use one at the start of most messages and change it when the mood changes. Expressions: ${emotions}.${brief.length ? `
+- Brief expressions (${brief.join(', ')}) are for genuine shock only, so use them rarely: most messages shouldn't have one. ${c.name} snaps back to the previous expression after about a second. For ordinary surprise or interest, pick a milder expression.` : ''}
 - Optional sound cues, used sparingly (at most one or two per message, only when they fit): <act:sfx name="realization"/> (a lightbulb moment), <act:sfx name="lightbulb"/> (a bright idea), <act:sfx name="happyping"/> (a right answer), <act:sfx name="whoops"/> (a small slip), <act:sfx name="shock"/> (a dramatic shock, with a flash and screen shake), <act:sfx name="deskslam"/> (emphasis, with a shake), <act:sfx name="gavel"/> (a verdict-style flourish).
 ${extra ? `- Special instructions from the learner (follow them while you play ${c.name}, as long as things stay PG and the lesson comes first): ${extra}` : ''}`.trim();
   }
 
-  ACT.characters = { list, get, image, avatarURL, atlasURL, SpritePlayer, rolePrompt };
+  ACT.characters = { list, get, avatarURL, SpritePlayer, rolePrompt };
 })(window.ACT = window.ACT || {});

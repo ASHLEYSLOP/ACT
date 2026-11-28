@@ -30,12 +30,9 @@ struct State {
 
 static STATE: Mutex<State> = Mutex::new(State { run_id: 0, running: None });
 
-fn emit(id: u64, kind: &str, extra: Value) {
-    let mut ev = json!({ "kind": kind, "runId": id });
-    if let (Some(obj), Value::Object(more)) = (ev.as_object_mut(), extra) {
-        obj.extend(more);
-    }
-    events::emit(ev);
+fn emit(id: u64, kind: &str, mut fields: Value) {
+    fields["runId"] = json!(id);
+    events::emit(kind, fields);
 }
 
 pub fn clang_path() -> Option<PathBuf> {
@@ -181,7 +178,6 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
         }
     }
     cmd.env("TERM", "dumb");
-    cmd.env("ASAN_OPTIONS", "detect_leaks=0:print_summary=1");
     cmd.env("UBSAN_OPTIONS", "print_stacktrace=1");
     let mut child = match pair.slave.spawn_command(cmd) {
         Ok(c) => c,

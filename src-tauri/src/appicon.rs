@@ -1,7 +1,6 @@
 //! The app icon picked in Preferences (none = the icon the app ships with, the purple and yellow
 //! pixel "ACT"). Like AIM, it's kept in the data folder and put back on the app each time it
-//! opens, since installing an update brings back the shipped icon. Also: keeping the Mac from
-//! napping the app while the tutor replies.
+//! opens, since installing an update brings back the shipped icon.
 
 use crate::{store, system};
 use base64::Engine;
@@ -50,18 +49,12 @@ pub fn restore() {
     }
 }
 
-/// Keeps macOS from slowing ACT down while it works in the background; ends when dropped.
-pub fn begin_activity(reason: &str) -> platform::Activity {
-    platform::Activity::begin(reason)
-}
-
 #[cfg(target_os = "macos")]
 mod platform {
     use objc2::rc::Retained;
-    use objc2::runtime::ProtocolObject;
     use objc2::{AnyThread, MainThreadMarker};
     use objc2_app_kit::{NSApplication, NSImage, NSWorkspace, NSWorkspaceIconCreationOptions};
-    use objc2_foundation::{NSActivityOptions, NSData, NSObjectProtocol, NSProcessInfo, NSString};
+    use objc2_foundation::{NSData, NSString};
 
     /// The ACT.app folder this program runs from (…/ACT.app/Contents/MacOS/ACT).
     fn bundle_path() -> Option<std::path::PathBuf> {
@@ -97,27 +90,6 @@ mod platform {
         }
         true
     }
-
-    pub struct Activity(Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>);
-
-    impl Activity {
-        pub fn begin(reason: &str) -> Activity {
-            let info = NSProcessInfo::processInfo();
-            let token = info.beginActivityWithOptions_reason(
-                NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
-                &NSString::from_str(reason),
-            );
-            Activity(Some(token))
-        }
-    }
-
-    impl Drop for Activity {
-        fn drop(&mut self) {
-            if let Some(token) = self.0.take() {
-                unsafe { NSProcessInfo::processInfo().endActivity(&token) };
-            }
-        }
-    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -127,11 +99,5 @@ mod platform {
     }
     pub fn set_icon(_png: Option<&[u8]>, _finder: bool) -> bool {
         true
-    }
-    pub struct Activity;
-    impl Activity {
-        pub fn begin(_reason: &str) -> Activity {
-            Activity
-        }
     }
 }

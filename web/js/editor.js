@@ -11,6 +11,7 @@
   let trackLang = 'c';
   let highlightIds = {};    // name -> decoration ids
   let flashIds = {};
+  let minimapOn = true;     // drawn as the button at the end of the tabs
   const listeners = { change: [], cursor: [], tabs: [] };
   const viewStates = {};
   let suppressChange = false;
@@ -20,17 +21,19 @@
   function emit(kind, data) { listeners[kind].forEach((fn) => fn(data)); }
   function on(kind, fn) { listeners[kind].push(fn); }
 
+  // opts: { theme, fontSize, minimap, wordWrap }
   function init(m, container, tabs, opts) {
+    minimapOn = opts.minimap !== false;
     monaco = m;
     tabsEl = tabs;
     editor = monaco.editor.create(container, {
       model: null,
-      theme: opts.theme || 'act-dark',
+      theme: opts.theme,
       fontFamily: "Menlo, Monaco, 'Courier New', monospace",
-      fontSize: opts.fontSize || 12,
-      lineHeight: Math.round((opts.fontSize || 12) * 1.5),
+      fontSize: opts.fontSize,
+      lineHeight: Math.round(opts.fontSize * 1.5),
       automaticLayout: true,
-      minimap: { enabled: opts.minimap !== false, renderCharacters: true, maxColumn: 120, scale: 1 },
+      minimap: { enabled: minimapOn, renderCharacters: true, maxColumn: 120, scale: 1 },
       wordWrap: opts.wordWrap ? 'on' : 'off',
       glyphMargin: true,
       folding: true,
@@ -58,13 +61,13 @@
     editor.onDidChangeModelContent(() => { if (!suppressChange) emit('change', { file: active }); });
     editor.onDidChangeCursorSelection(() => emit('cursor', cursor()));
 
+    // VS Code's keys for these (⌘R, ⌘K and the rest are in the app's menus).
     const K = monaco.KeyMod, C = monaco.KeyCode;
     editor.addCommand(K.CtrlCmd | K.Shift | C.KeyP, () => editor.trigger('keyboard', 'editor.action.quickCommand', null));
-    editor.addCommand(K.CtrlCmd | C.KeyI, () => ACT.app && ACT.app.askAboutSelection());
-    editor.addCommand(C.F5, () => ACT.app && ACT.app.run('run'));
-    editor.addCommand(K.WinCtrl | C.F5, () => ACT.app && ACT.app.run('run'));
-    editor.addCommand(K.CtrlCmd | C.Period, () => ACT.app && ACT.app.stop());
-    editor.addCommand(K.Alt | C.KeyZ, () => ACT.app && ACT.app.applyPreferences({ editor: Object.assign({}, ACT.app.settings().editor, { wordWrap: !ACT.app.settings().editor.wordWrap }) }));
+    editor.addCommand(C.F5, () => ACT.app.run('run'));
+    editor.addCommand(K.WinCtrl | C.F5, () => ACT.app.run('run'));
+    editor.addCommand(K.CtrlCmd | C.Period, () => ACT.app.stop());
+    editor.addCommand(K.Alt | C.KeyZ, () => ACT.app.toggleWrap());
   }
 
   function uriFor(name) { return monaco.Uri.parse('file:///lesson/' + encodeURIComponent(name)); }
@@ -115,6 +118,10 @@
     return '<span class="ficon" style="color:#8b8b8b">≡</span>';
   }
 
+  // The minimap button at the right end of the file tabs (a small page with lines and a view box).
+  const MINIMAP_ICON = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="1.5" width="11" height="13" rx="1.5" fill="none" stroke="currentColor"/>' +
+    '<path d="M5 4.5h6M5 6.5h4M5 8.5h5M5 10.5h3" stroke="currentColor" stroke-linecap="round"/><rect x="3.5" y="7" width="9" height="5" fill="currentColor" opacity=".22"/></svg>';
+
   function renderTabs() {
     if (!tabsEl) return;
     const esc = ACT.util.escapeHTML;
@@ -122,7 +129,8 @@
       <div class="tab ${n === active ? 'active' : ''}" data-file="${esc(n)}" title="${esc(n)}">
         ${fileIcon(n)}<span class="tname">${esc(n)}</span>
         ${n === primary ? '' : `<span class="tclose" data-close="${esc(n)}" title="Delete ${esc(n)}">×</span>`}
-      </div>`).join('') + '<div class="tab-add" title="New File (⌘N)">+</div><div class="tab-fill"></div>';
+      </div>`).join('') + '<div class="tab-add" title="New File (⌘N)">+</div><div class="tab-fill"></div>' +
+      `<button class="tab-action ${minimapOn ? 'on' : ''}" data-act="minimap" title="${minimapOn ? 'Hide' : 'Show'} the minimap" aria-label="Toggle the minimap">${MINIMAP_ICON}</button>`;
     tabsEl.querySelectorAll('.tab').forEach((t) => t.addEventListener('mousedown', (e) => {
       if (e.target.dataset.close) return;
       setActive(t.dataset.file);
@@ -130,10 +138,10 @@
     }));
     tabsEl.querySelectorAll('.tclose').forEach((x) => x.addEventListener('click', (e) => {
       e.stopPropagation();
-      ACT.app && ACT.app.deleteFile(x.dataset.close);
+      ACT.app.deleteFile(x.dataset.close);
     }));
-    const add = tabsEl.querySelector('.tab-add');
-    if (add) add.addEventListener('click', () => ACT.app && ACT.app.newFile());
+    tabsEl.querySelector('.tab-add').addEventListener('click', () => ACT.app.newFile());
+    tabsEl.querySelector('[data-act="minimap"]').addEventListener('click', () => { ACT.app.toggleMinimap(); editor.focus(); });
   }
 
   function createFile(name, text) {
@@ -271,8 +279,6 @@
     }
   }
 
-  function hasHighlights() { return Object.values(highlightIds).some((a) => a.length); }
-
   // clang diagnostics -> red/yellow squiggles, like VS Code's Problems.
   function setDiagnostics(list) {
     const byFile = {};
@@ -302,19 +308,19 @@
     editor.focus();
   }
 
-  function setTheme(t) { monaco && monaco.editor.setTheme(t); }
+  function setTheme(t) { monaco.editor.setTheme(t); }
   function setOptions(o) {
-    if (!editor) return;
-    editor.updateOptions({ minimap: { enabled: o.minimap !== false }, wordWrap: o.wordWrap ? 'on' : 'off' });
+    minimapOn = o.minimap !== false;
+    editor.updateOptions({ minimap: { enabled: minimapOn }, wordWrap: o.wordWrap ? 'on' : 'off' });
+    renderTabs();
   }
-  function setFontSize(px) { editor && editor.updateOptions({ fontSize: px, lineHeight: Math.round(px * 1.5) }); }
-  function focus() { editor && editor.focus(); }
-  function command(id) { editor && editor.trigger('menu', id, null); }
-  function layout() { editor && editor.layout(); }
+  function setFontSize(px) { editor.updateOptions({ fontSize: px, lineHeight: Math.round(px * 1.5) }); }
+  function command(id) { editor.trigger('menu', id, null); }
+  function layout() { editor.layout(); }
 
   ACT.editor = {
-    init, load, on, setActive, getFiles, createFile, removeFile, cursor, selection, applyCode, highlight,
-    clearHighlights, hasHighlights, setDiagnostics, revealLine, setTheme, setOptions, setFontSize, focus, command, layout,
-    get active() { return active; }, get primary() { return primary; }, get files() { return order.slice(); },
+    init, load, on, getFiles, createFile, removeFile, cursor, selection, applyCode, highlight,
+    clearHighlights, setDiagnostics, revealLine, setTheme, setOptions, setFontSize, command, layout,
+    get active() { return active; }, get files() { return order.slice(); },
   };
 })(window.ACT = window.ACT || {});

@@ -1,5 +1,5 @@
-// File > Preferences (⌘,): appearance (colors and app icon, like AIM), your name and avatar, editor options,
-// sound, and the tutor character.
+// File > Preferences (⌘,): appearance (colors and app icon, like AIM), your name and avatar, editor and
+// terminal options, sound, and the tutor character.
 (function (ACT) {
   const esc = (s) => ACT.util.escapeHTML(s);
   let root = null;
@@ -13,14 +13,16 @@
 
   function show() {
     root = document.getElementById('prefs');
+    // A copy of the settings to change; nothing is kept until Save.
     const s = ACT.app.settings();
     draft = {
-      user: Object.assign({ name: '', avatar: null }, s.user || {}),
-      editor: Object.assign({ minimap: true, wordWrap: false }, s.editor || {}),
-      sound: Object.assign({ enabled: true, volume: 0.7, blips: true }, s.sound || {}),
-      scene: Object.assign({ speed: 'normal', autoAdvance: true }, s.scene || {}),
-      fontSize: s.fontSize || 12,
-      appearance: Object.assign({ colors: 'vscode', icon: null }, s.appearance || {}),
+      user: Object.assign({}, s.user),
+      editor: Object.assign({}, s.editor),
+      terminal: Object.assign({}, s.terminal),
+      sound: Object.assign({}, s.sound),
+      scene: Object.assign({}, s.scene),
+      fontSize: s.fontSize,
+      appearance: Object.assign({}, s.appearance),
     };
     saved = { colors: draft.appearance.colors, icon: ACT.appIcon.find(draft.appearance.icon).id, sound: Object.assign({}, draft.sound) };
     draft.appearance.icon = saved.icon;
@@ -101,6 +103,11 @@
             <label class="pf-inline">Font size <input type="number" id="pf-font" min="9" max="28" value="${d.fontSize}"></label>
           </section>
           <section>
+            <h3>Terminal</h3>
+            <label class="pf-check"><input type="checkbox" id="pf-steps" ${d.terminal.buildSteps ? 'checked' : ''}> Show the build steps (the compiler command, build time and exit code)</label>
+            <div class="pf-note">Off, the terminal shows just your program's output, plus a message when something goes wrong.</div>
+          </section>
+          <section>
             <h3>Sound</h3>
             <label class="pf-check"><input type="checkbox" id="pf-sound" ${d.sound.enabled ? 'checked' : ''}> Sound effects</label>
             <label class="pf-check"><input type="checkbox" id="pf-blips" ${d.sound.blips ? 'checked' : ''}> Dialogue blips while the character talks</label>
@@ -136,12 +143,7 @@
       b.className = 'icon-choice' + (icon.id === d.appearance.icon ? ' selected' : '');
       b.title = icon.name + (icon.id === ACT.appIcon.SHIPPED ? ' (ACT’s icon)' : '');
       b.dataset.icon = icon.id;
-      if (icon.id === 'original') {
-        const img = document.createElement('img');
-        img.alt = '';
-        ACT.native.call('app.originalIcon').then((b64) => { if (b64) img.src = `data:image/png;base64,${b64}`; }).catch(() => {});
-        b.appendChild(img);
-      } else b.appendChild(ACT.appIcon.pixels(icon));
+      b.appendChild(ACT.appIcon.picture(icon));
       b.addEventListener('click', () => {
         draft.appearance.icon = icon.id;
         pick.querySelectorAll('.icon-choice').forEach((x) => x.classList.toggle('selected', x === b));
@@ -171,6 +173,7 @@
     draft.user.name = v('#pf-name').value.trim();
     draft.editor.minimap = v('#pf-minimap').checked;
     draft.editor.wordWrap = v('#pf-wrap').checked;
+    draft.terminal.buildSteps = v('#pf-steps').checked;
     draft.fontSize = Math.max(9, Math.min(28, parseInt(v('#pf-font').value, 10) || 12));
     draft.sound.enabled = v('#pf-sound').checked;
     draft.sound.blips = v('#pf-blips').checked;
@@ -203,9 +206,8 @@
     collect();
     const icon = draft.appearance.icon;
     if (icon !== saved.icon) await ACT.appIcon.apply(icon, true).catch(() => {});
-    draft.appearance.icon = icon === ACT.appIcon.SHIPPED ? null : icon;
+    if (icon === ACT.appIcon.SHIPPED) draft.appearance.icon = null;   // settings store the shipped icon as null
     await ACT.app.applyPreferences(draft);
-    draft.appearance.icon = icon;
     hide(true);
   }
 

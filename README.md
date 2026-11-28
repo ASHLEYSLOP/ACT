@@ -1,18 +1,21 @@
 # ACT (Ashley's Code Tutor)
 
-Vibe-coded by Ashley Rojas with Claude. Version 0.6 (ACT > About Ashley's Code Tutor shows it; the version is
-in `Resources/Info.plist`).
+Vibe-coded by Ashley Rojas with Claude. Version 0.7 (ACT > About Ashley's Code Tutor shows it; the version is
+set in one place, `src-tauri/Cargo.toml`).
 
 A Mac app for learning to program, from zero to Sega Genesis homebrew and Sonic ROM hacks.
 
 ## Layout
 - **Left:** the code editor. It is Monaco, the editor inside VS Code, with VS Code's Dark Modern / Light Modern
   colors and its keyboard shortcuts (⌘/ comment, ⌥↑/⌥↓ move line, ⌘D next match, ⌘⇧P command palette…).
-  File tabs sit on top; the status bar below shows errors, line/column and the tutor's model.
+  File tabs sit on top, with a minimap button at their right end; the status bar below shows errors,
+  line/column and the tutor's model.
 - **Top right:** TERMINAL (build output and the running program; type into it when a program asks for input),
-  PROBLEMS (compiler errors and warnings; click one to jump to it), and GENESIS (for the Genesis tracks).
-  With a tutor character, this area is split in half: those tabs on the left, the character always on the
-  right (drag the line between them to resize).
+  PROBLEMS (compiler errors and warnings; click one to jump to it), and GENESIS or NES (for those tracks).
+  With a tutor character, the character is always on the right, in a window exactly the size of its background
+  (the DS screen at a whole-number scale, so no black bars); the tabs take the rest. Widen the right column to
+  make it bigger. The terminal shows just your program's output, plus a message when something goes wrong;
+  Preferences > Terminal can show the build steps too.
 - **Bottom right:** the tutor, an IM-style chat with Claude. The tutor can write code into the editor (⌘Z undoes it),
   highlight lines with notes, run your code, switch lessons, mark them finished, and add detour lessons.
   Pick the model and effort at the top of the chat.
@@ -34,7 +37,9 @@ With a character:
 - **Idle chatter**: the stage has no dialogue box, except after five minutes without the tutor speaking or
   being asked anything. Then the character says something casual (not about the lesson) in an Ace
   Attorney-style box for one minute, and a new line comes every five minutes while it stays quiet. Lines
-  are in `character.json` (`chatter`), with `[emotion]` markers.
+  are in `character.json` (`chatter`), with `[emotion]` markers. Expressions listed under `brief` in
+  `character.json` (Maya's wide-eyed `surprised` and `shocked`) play for about a second, then go back to the
+  expression from before; the tutor is told to use them only for genuine shock.
 - Changing character starts a fresh tutor conversation (with a recap), because Claude keeps a
   conversation's instructions fixed.
 
@@ -59,6 +64,7 @@ and `avatar.png` (a face crop at the sheet's own size).
   Save keeps them (the icon also changes in Finder and Launchpad) and Cancel puts the old ones back.
 - Your name (the first letter replaces "U" on your messages) and avatar picture.
 - Editor minimap and word wrap (⌥Z); font size.
+- Terminal: whether to show the build steps (the compiler command, build time and exit code).
 - Sound effects and blips, and a **Sound volume** slider (0, 25, 50, 70, 100).
 - The tutor character's **Dialog speed** slider (Natural = Ace Attorney's pace, Fast, Instant), and whether
   idle chatter turns its own pages.
@@ -104,8 +110,10 @@ and search the web, but it can't edit files or run commands except through ACT.
   The page is copied to `build.noindex/web` (with the generated roadmaps and character data) and embedded in
   the program when it compiles.
 - Data: `~/Library/Application Support/ACT/` (settings, each track's state, chat and lesson files).
-- Testing: `ACT_SELFTEST=<script.js> ./build.noindex/ACT.app/Contents/MacOS/ACT` runs a script in the page once it loads
-  (see `tools/devlog.js`, `tools/test_flow.js`, and `tools/test_vn.js` / `tools/test_idle.js` for the
-  character mode with a faked tutor reply); add `ACT_DATA_DIR=<folder>` to use a scratch data folder.
+- Testing: `ACT_SELFTEST=<script.js> ./build.noindex/ACT.app/Contents/MacOS/ACT` runs a script in the page once it loads.
+  Put `tools/devlog.js` in front of a test (`cat tools/devlog.js tools/test_vn.js > test.js`) so its log lines
+  reach the terminal, and add `ACT_DATA_DIR=<folder>` to use a scratch data folder instead of your real one.
+  `tools/test_flow.js` and `tools/test_m68k.js` talk to the real tutor; `tools/test_vn.js` and
+  `tools/test_idle.js` check the character mode with a faked tutor reply.
 - Third-party: Monaco Editor 0.52.2 (MIT), marked 12.0.2 (MIT), in `web/vendor/`; Tauri 2 (MIT/Apache-2.0) and the
   Rust libraries listed in `src-tauri/Cargo.toml`.
