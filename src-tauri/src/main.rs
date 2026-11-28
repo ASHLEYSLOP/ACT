@@ -78,6 +78,8 @@ fn main() {
         .expect("ACT couldn't start");
 
     app.run(|app, event| match event {
+        #[cfg(target_os = "macos")]
+        RunEvent::Ready => quit_event::install(app),
         RunEvent::ExitRequested { api, .. } if !QUITTING.load(Ordering::SeqCst) => {
             api.prevent_exit();
             begin_quit(app);
@@ -122,6 +124,46 @@ pub fn quit_now(app: &AppHandle) {
     tutor::stop_all();
     let _ = app.save_window_state(WINDOW_STATE);
     app.exit(0);
+}
+
+/// macOS asks apps to quit with an Apple Event: the Dock's Quit, and logging out, restarting or shutting
+/// down. Tauri lets those end ACT at once, without saving, so ACT answers them itself and quits like ⌘Q.
+#[cfg(target_os = "macos")]
+mod quit_event {
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, NSObject};
+    use objc2::{class, define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
+    use tauri::AppHandle;
+
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "ACTQuitEventHandler"]
+        #[ivars = AppHandle]
+        struct Handler;
+
+        impl Handler {
+            #[unsafe(method(handleQuit:withReplyEvent:))]
+            fn handle_quit(&self, _event: &AnyObject, _reply: &AnyObject) {
+                super::begin_quit(self.ivars());
+            }
+        }
+    );
+
+    /// Called once the app has finished launching (AppKit puts in its own handler before that).
+    pub fn install(app: &AppHandle) {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let handler = Handler::alloc(mtm).set_ivars(app.clone());
+        let handler: Retained<Handler> = unsafe { msg_send![super(handler), init] };
+        let core_events = u32::from_be_bytes(*b"aevt"); // kCoreEventClass
+        let quit = u32::from_be_bytes(*b"quit"); // kAEQuitApplication
+        unsafe {
+            let manager: Retained<AnyObject> = msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+            let _: () = msg_send![&manager, setEventHandler: &*handler, andSelector: sel!(handleQuit:withReplyEvent:), forEventClass: core_events, andEventID: quit];
+        }
+        // The event manager doesn't keep the handler alive, and it's needed until ACT quits.
+        std::mem::forget(handler);
+    }
 }
 
 /// WKWebView slows timers in windows that aren't in front; ACT's typing and idle chatter need them.
