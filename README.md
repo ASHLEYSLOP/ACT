@@ -1,6 +1,6 @@
 # ACT (Ashley's Code Tutor)
 
-Vibe-coded by Ashley Rojas with Claude. Version 0.7 (ACT > About Ashley's Code Tutor shows it; the version is
+Vibe-coded by Ashley Rojas with Claude. Version 0.8 (ACT > About Ashley's Code Tutor shows it; the version is
 set in one place, `src-tauri/Cargo.toml`).
 
 A Mac app for learning to program, from zero to Sega Genesis homebrew and Sonic ROM hacks.
