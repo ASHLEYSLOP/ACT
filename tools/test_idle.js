@@ -11,8 +11,8 @@
     setTimeout(() => ACT.native.receive({ kind: 'tutor.done', id: args.id, text: LONG, model: 'claude-opus-5-5' }), 300);
     return Promise.resolve(true);
   };
-  await until(() => document.querySelector('.card[data-track="c"]'));
-  document.querySelector('.card[data-track="c"]').click();
+  await until(() => document.querySelector('.hm-course[data-track="c"]'));
+  document.querySelector('.hm-course[data-track="c"]').click();
   await until(() => document.body.classList.contains('at-select'));
   await wait(800);
   document.querySelector('.sel-start').click();

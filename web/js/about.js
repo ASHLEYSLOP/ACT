@@ -14,10 +14,10 @@
         <div class="ab-short">ACT</div>
         <div class="ab-version">${short ? `Version ${esc(short)}` : ''}</div>
         <div class="ab-made">Vibe-coded by Ashley Rojas with Claude.</div>
-        <div class="ab-what">Learn to program from your first line of C to Sega Genesis homebrew and Sonic ROM hacks,
+        <div class="ab-what">Learn to program from your first line of C to Sega Genesis homebrew,
           with a tutor that writes, highlights and runs code alongside you.</div>
         <div class="ab-credits">
-          <div>Code editor: Monaco Editor (MIT) · Markdown: marked (MIT)</div>
+          <div>Code editor: Monaco Editor (MIT) · Markdown: marked (MIT) · Pixel font: DotGothic16 (SIL OFL)</div>
           <div>Maya Fey sprites ripped by Shada · Sound effects from <i>Phoenix Wright: Ace Attorney</i> via The Sounds Resource</div>
           <div>Ace Attorney characters and sounds © Capcom, used here for personal, non-commercial learning.</div>
         </div>

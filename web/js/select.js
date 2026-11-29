@@ -1,4 +1,4 @@
-// The character select screen, shown after picking a language. Street Fighter II-style:
+// The character select screen, shown after picking a course. Street Fighter II-style:
 // a big animated preview, a row of slots (the first is "no character"), and a Special Instructions
 // field for the highlighted tutor. Arrow keys / Return / Escape work, with Ace Attorney's menu sounds.
 (function (ACT) {
@@ -46,7 +46,7 @@
     root.innerHTML = `
       <div class="sel-wrap">
         <div class="sel-top">
-          <button class="sel-back">‹ Languages</button>
+          <button class="sel-back">‹ Courses</button>
           <div class="sel-title">Choose your tutor</div>
           <div class="sel-track">${esc(track.name)}</div>
         </div>

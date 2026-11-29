@@ -336,7 +336,7 @@
     ]
   },
   "sgdk": {
-    "name": "SGDK: C on the Genesis",
+    "name": "C (SGDK)",
     "blurb": "Make real Sega Genesis games in C with SGDK. The fastest way to see your own game on a Genesis.",
     "needs": "C lessons 1–16",
     "lessons": [
@@ -488,7 +488,7 @@
   },
   "m68k": {
     "name": "68000 Assembly (Sega Genesis)",
-    "blurb": "Talk to the Genesis directly in the language its games were written in. The path to homebrew and Sonic hacking.",
+    "blurb": "Talk to the Genesis directly in the language its games were written in. The path to homebrew, and to reading the code of real Genesis games.",
     "needs": "C lessons 1–12 help a lot",
     "lessons": [
       {
@@ -727,6 +727,15 @@
       },
       {
         "id": "m68k-27",
+        "title": "Debugging Crashes",
+        "goals": [
+          "Know what crashes a 68000 (address errors, illegal instructions, bus errors) and how the vector table catches them",
+          "Write an error handler that shows the registers and where the crash happened",
+          "Trace a crash back to its cause with an emulator's debugger"
+        ]
+      },
+      {
+        "id": "m68k-28",
         "title": "Game Structure",
         "goals": [
           "Store objects as fixed-size records in RAM",
@@ -735,163 +744,21 @@
         ]
       },
       {
-        "id": "m68k-28",
+        "id": "m68k-29",
         "title": "Project: Pong in Assembly",
         "goals": [
           "Plan Pong before coding it",
           "Build it with sprites, input, collision and sound",
           "Compare it with a version written in C"
         ]
-      }
-    ]
-  },
-  "sonic": {
-    "name": "Sonic ROM Hacking",
-    "blurb": "Take apart the Sonic disassemblies and change them properly, understanding every edit.",
-    "needs": "68000 lessons 1–22",
-    "lessons": [
-      {
-        "id": "sonic-01",
-        "title": "ROMs and Disassemblies",
-        "goals": [
-          "Explain what a disassembly is",
-          "Know why hackers edit source instead of ROMs",
-          "Know the Sonic 1, 2 and 3&K repositories"
-        ]
       },
       {
-        "id": "sonic-02",
-        "title": "Setting Up",
+        "id": "m68k-30",
+        "title": "Reading Real Game Code",
         "goals": [
-          "Clone a disassembly and build it",
-          "Check the build matches the original ROM exactly",
-          "Run it in an emulator with a debugger"
-        ]
-      },
-      {
-        "id": "sonic-03",
-        "title": "Git Habits",
-        "goals": [
-          "Commit before every change",
-          "Read a diff and undo a change",
-          "Find the change that broke a build"
-        ]
-      },
-      {
-        "id": "sonic-04",
-        "title": "Touring the Code",
-        "goals": [
-          "Read the folder layout and main source file",
-          "Follow the main loop and game modes",
-          "Search for a label and follow it"
-        ]
-      },
-      {
-        "id": "sonic-05",
-        "title": "First Edits",
-        "goals": [
-          "Change starting rings and lives",
-          "Change a speed constant and predict the result",
-          "Rebuild and test every time"
-        ]
-      },
-      {
-        "id": "sonic-06",
-        "title": "The RAM Map",
-        "goals": [
-          "Find the player's object fields",
-          "Find important global variables",
-          "Watch RAM change in a debugger"
-        ]
-      },
-      {
-        "id": "sonic-07",
-        "title": "Palettes",
-        "goals": [
-          "Find and edit palette data",
-          "Explain palette cycling",
-          "Change a zone's colors"
-        ]
-      },
-      {
-        "id": "sonic-08",
-        "title": "Art and Mappings",
-        "goals": [
-          "Explain Nemesis and Kosinski compression",
-          "Explain sprite mappings and DPLCs",
-          "Edit art with Flex 2 or ClownMapEd"
-        ]
-      },
-      {
-        "id": "sonic-09",
-        "title": "Levels",
-        "goals": [
-          "Explain chunks, blocks and layouts",
-          "Edit a level with SonLVL",
-          "Explain where collision data lives"
-        ]
-      },
-      {
-        "id": "sonic-10",
-        "title": "Objects",
-        "goals": [
-          "Explain object slots and status table fields",
-          "Follow an object's routine counter",
-          "Change a badnik's behavior"
-        ]
-      },
-      {
-        "id": "sonic-11",
-        "title": "Player Physics",
-        "goals": [
-          "Read Sonic's movement code alongside the Sonic Physics Guide",
-          "Explain sensors, slopes and jumping",
-          "Change jump height properly"
-        ]
-      },
-      {
-        "id": "sonic-12",
-        "title": "Following a Guide Critically",
-        "goals": [
-          "Apply a guide (like the Sonic 1 Spin Dash) to the right disassembly version",
-          "Understand every line you add",
-          "Spot the limitations a guide introduces"
-        ]
-      },
-      {
-        "id": "sonic-13",
-        "title": "Debugging Crashes",
-        "goals": [
-          "Install an error handler",
-          "Read an exception screen",
-          "Trace a crash back to its cause"
-        ]
-      },
-      {
-        "id": "sonic-14",
-        "title": "Fixing Bugs Properly",
-        "goals": [
-          "Apply common Sonic 1/2 bug fixes",
-          "Explain why each bug happened",
-          "Know branch-range, alignment and RAM-limit errors"
-        ]
-      },
-      {
-        "id": "sonic-15",
-        "title": "A New Ability or Object",
-        "goals": [
-          "Design something small (for example an air dash)",
-          "Give it art, mappings and code",
-          "Fit it into object RAM and VRAM safely"
-        ]
-      },
-      {
-        "id": "sonic-16",
-        "title": "Sound and Shipping",
-        "goals": [
-          "Explain what SMPS is and its limits",
-          "Make a patch file (BPS/IPS) for release",
-          "Test on accurate emulators and write release notes"
+          "Build a commercial game's disassembly (Sonic 1, built with the AS assembler) and check it matches the original ROM byte for byte",
+          "Follow its main loop, game modes and object routines",
+          "Compare its techniques with your own code and judge which are worth borrowing"
         ]
       }
     ]

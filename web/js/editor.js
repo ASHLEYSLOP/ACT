@@ -16,7 +16,9 @@
   const viewStates = {};
   let suppressChange = false;
 
-  const COLORS = { yellow: '#E2C08D', blue: '#4FC1FF', green: '#89D185', red: '#F48771', purple: '#C586C0' };
+  // Highlight colors; the actual color for light or dark mode is --mark-<name> in app.css.
+  const COLORS = ['yellow', 'blue', 'green', 'red', 'purple'];
+  const markColor = (c) => getComputedStyle(document.documentElement).getPropertyValue(`--mark-${c}`).trim();
 
   function emit(kind, data) { listeners[kind].forEach((fn) => fn(data)); }
   function on(kind, fn) { listeners[kind].push(fn); }
@@ -245,15 +247,15 @@
     if (name !== active) setActive(name);
     const r = parseRange(lines, m.getLineCount());
     if (!r) return null;
-    const c = COLORS[color] ? color : 'yellow';
+    const c = COLORS.includes(color) ? color : 'yellow';
     const decs = [{
       range: new monaco.Range(r[0], 1, r[1], 1),
       options: {
         isWholeLine: true,
         className: `act-hl act-hl-${c}`,
         linesDecorationsClassName: `act-hl-bar act-hl-bar-${c}`,
-        overviewRuler: { color: COLORS[c], position: monaco.editor.OverviewRulerLane.Left },
-        minimap: { color: COLORS[c], position: 1 },
+        overviewRuler: { color: markColor(c), position: monaco.editor.OverviewRulerLane.Left },
+        minimap: { color: markColor(c), position: 1 },
         hoverMessage: note ? { value: note } : undefined,
         stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
       },

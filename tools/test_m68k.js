@@ -4,8 +4,8 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms) => { const t0 = Date.now(); while (Date.now() - t0 < (ms || 60000)) { try { if (fn()) return true; } catch (e) {} await wait(250); } return false; };
   ACT.native.on('tutor.tool', (ev) => log('tool ' + ev.name + ' ' + ev.detail));
-  await until(() => document.querySelector('.card[data-track="m68k"]'));
-  document.querySelector('.card[data-track="m68k"]').click();
+  await until(() => document.querySelector('.hm-course[data-track="m68k"]'));
+  document.querySelector('.hm-course[data-track="m68k"]').click();
   await until(() => ACT.chat.busy, 8000);
   await until(() => !ACT.chat.busy, 240000);
   const last = [...document.querySelectorAll('.msg')].pop();

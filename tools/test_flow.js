@@ -3,8 +3,8 @@
   const log = (t) => window.ACT_DEBUG && ACT_DEBUG('TEST ' + t);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms) => { const t0 = Date.now(); while (Date.now() - t0 < (ms || 60000)) { try { if (fn()) return true; } catch (e) {} await wait(250); } return false; };
-  await until(() => document.querySelector('.card[data-track="c"]'));
-  document.querySelector('.card[data-track="c"]').click();
+  await until(() => document.querySelector('.hm-course[data-track="c"]'));
+  document.querySelector('.hm-course[data-track="c"]').click();
   await until(() => document.body.classList.contains('in-track'));
   await wait(1500);
   log('in track, files: ' + Object.keys(ACT.editor.getFiles()).join(','));

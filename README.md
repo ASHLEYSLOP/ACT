@@ -1,9 +1,22 @@
 # ACT (Ashley's Code Tutor)
 
-Vibe-coded by Ashley Rojas with Claude. Version 0.8.1 (ACT > About Ashley's Code Tutor shows it; the version is
+Vibe-coded by Ashley Rojas with Claude. Version 0.9 (ACT > About Ashley's Code Tutor shows it; the version is
 set in one place, `src-tauri/Cargo.toml`).
 
-A Mac app for learning to program, from zero to Sega Genesis homebrew and Sonic ROM hacks.
+A Mac app for learning to program, from zero to Sega Genesis homebrew.
+
+## Select A Course
+ACT opens on a course screen styled like a PS1/Saturn game menu: a tiled background scrolling behind
+see-through boxes (black pixels dithered with clear ones, the way those games faked transparency), the
+DotGothic16 pixel font, and a bobbing cursor (`web/js/home.js`). The courses sit in two columns, so it all
+fits on one screen. Pick a course with the arrow keys and Return, or the mouse. Under the courses, **Skill** (Beginner, Intermediate, Expert; ←/→ changes it) sets how
+the tutor talks to you:
+- **Beginner:** knows nothing yet. Every new term is explained, in small steps.
+- **Intermediate:** knows the terms and some basics, but wants help.
+- **Expert:** here with focused, specific questions; tutoring only when asked.
+
+The levels' wording is `SKILLS` in `web/js/prompts.js`. Changing the level starts a fresh tutor conversation
+(with a recap), like changing the character.
 
 ## Layout
 - **Left:** the code editor. It is Monaco, the editor inside VS Code, with VS Code's Dark Modern / Light Modern
@@ -22,7 +35,7 @@ A Mac app for learning to program, from zero to Sega Genesis homebrew and Sonic 
 - **Far right:** the lesson tabs, top to bottom. ⌥⌘B collapses them.
 
 ## Tutor characters (roleplay)
-After choosing a language, a Street Fighter II-style select screen picks the tutor: the first slot is
+After choosing a course, a Street Fighter II-style select screen picks the tutor: the first slot is
 "No character" (the plain tutor), then each character (click a slot or use the arrow keys). Under the slots,
 **Special Instructions** for the highlighted tutor (for example "call me Captain") are added to the tutor's
 instructions; they're remembered per tutor, and changing them starts a fresh conversation (with a recap).
@@ -77,7 +90,10 @@ is AIM's, the C and T were drawn to match). The letters live in `web/js/appicon.
 `app-icon.png` in the data folder and put back on the app each time it opens, like AIM.
 
 ## Tracks
-C, C++, SGDK (C on the Genesis), 68000 Assembly (Sega Genesis), Sonic ROM Hacking, and 6502 Assembly (NES).
+C, C++, C (SGDK) for the Genesis, 68000 Assembly (Sega Genesis), and 6502 Assembly (NES). There's no ROM
+hacking course: the old Sonic ROM Hacking course was removed because much of that scene's practice is
+hacky in ways that shouldn't be taught. Its sound parts moved into the 68000 course as two lessons:
+"Debugging Crashes" and "Reading Real Game Code" (building a game's disassembly and studying how it's built).
 Each track has a roadmap (`curriculum/roadmaps.json`: titles and goals); the tutor builds each lesson live the
 first time it's opened.
 
@@ -96,7 +112,7 @@ and search the web, but it can't edit files or run commands except through ACT.
 ## Running code
 - **C / C++:** Apple's clang (Command Line Tools), with warnings and UndefinedBehaviorSanitizer on
   (AddressSanitizer hangs on this macOS version, so it's off). Programs run in a pseudo-terminal, so input works.
-- **Genesis (68000, SGDK, Sonic):** not yet. Planned: the AS assembler (what the Sonic disassemblies use),
+- **Genesis (68000, SGDK):** not yet. Planned: the AS assembler (what the Sonic disassemblies use),
   and Genesis Plus GX compiled into the app for the GENESIS pane, with register/VRAM/palette views.
 - **NES (6502):** not yet. It would need ca65/ld65 (the cc65 suite) and an NES emulator for the NES pane.
 
@@ -115,5 +131,6 @@ and search the web, but it can't edit files or run commands except through ACT.
   reach the terminal, and add `ACT_DATA_DIR=<folder>` to use a scratch data folder instead of your real one.
   `tools/test_flow.js` and `tools/test_m68k.js` talk to the real tutor; `tools/test_vn.js` and
   `tools/test_idle.js` check the character mode with a faked tutor reply.
-- Third-party: Monaco Editor 0.52.2 (MIT), marked 12.0.2 (MIT), in `web/vendor/`; Tauri 2 (MIT/Apache-2.0) and the
+- Third-party: Monaco Editor 0.52.2 (MIT), marked 12.0.2 (MIT), in `web/vendor/`; DotGothic16 (SIL Open Font
+  License 1.1, license in `web/fonts/OFL.txt`); Tauri 2 (MIT/Apache-2.0) and the
   Rust libraries listed in `src-tauri/Cargo.toml`.

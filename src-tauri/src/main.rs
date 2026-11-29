@@ -16,7 +16,8 @@ use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
+use tauri::window::Color;
+use tauri::{AppHandle, Manager, RunEvent, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
 
 const APP_NAME: &str = "Ashley's Code Tutor";
@@ -53,7 +54,6 @@ fn main() {
                 .inner_size(1560.0, 940.0)
                 .min_inner_size(1100.0, 640.0)
                 .center()
-                .background_color(tauri::window::Color(24, 24, 24, 255))
                 // Only the app's own page may load; links open in the default browser.
                 .on_navigation(|url| {
                     let own = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost")
@@ -70,6 +70,13 @@ fn main() {
                 }
             }
             let window = builder.build()?;
+            set_window_color(&window, window.theme().unwrap_or(Theme::Dark));
+            let w = window.clone();
+            window.on_window_event(move |event| {
+                if let WindowEvent::ThemeChanged(theme) = event {
+                    set_window_color(&w, *theme);
+                }
+            });
             let _ = window.restore_state(WINDOW_STATE);
             keep_running_in_background(&window);
             Ok(())
@@ -166,8 +173,18 @@ mod quit_event {
     }
 }
 
+/// The window's own color follows light or dark mode, matching the page's top bar. macOS draws the
+/// title bar in it, and it shows for a moment before the page does.
+fn set_window_color(window: &WebviewWindow, theme: Theme) {
+    let color = match theme {
+        Theme::Light => Color(248, 248, 248, 255), // --bg-side in light mode
+        _ => Color(24, 24, 24, 255),               // --bg-side in dark mode
+    };
+    let _ = window.set_background_color(Some(color));
+}
+
 /// WKWebView slows timers in windows that aren't in front; ACT's typing and idle chatter need them.
-fn keep_running_in_background(window: &tauri::WebviewWindow) {
+fn keep_running_in_background(window: &WebviewWindow) {
     #[cfg(target_os = "macos")]
     let _ = window.with_webview(|wv| unsafe {
         use objc2::msg_send;
@@ -208,7 +225,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         &item("quit", "Quit ACT", Some("CmdOrCtrl+Q"))?,
     ])?;
     let file = Submenu::with_items(app, "File", true, &[
-        &item("home", "Choose a Language…", Some("CmdOrCtrl+Shift+L"))?,
+        &item("home", "Choose a Course…", Some("CmdOrCtrl+Shift+L"))?,
         &item("character", "Change Tutor Character…", None)?,
         &item("new-file", "New File…", Some("CmdOrCtrl+N"))?,
         &sep()?,

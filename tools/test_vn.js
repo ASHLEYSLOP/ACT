@@ -46,8 +46,8 @@
   const realBlip = ACT.sound.blip;
   ACT.sound.blip = (v) => { blips++; return realBlip(v); };
 
-  await until(() => document.querySelector('.card[data-track="c"]'));
-  document.querySelector('.card[data-track="c"]').click();
+  await until(() => document.querySelector('.hm-course[data-track="c"]'));
+  document.querySelector('.hm-course[data-track="c"]').click();
   await until(() => document.body.classList.contains('at-select'));
   await wait(1200);
   log('select screen up');

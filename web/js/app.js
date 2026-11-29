@@ -7,10 +7,9 @@
     cpp: { lang: 'cpp', file: 'main.cpp', icon: 'C++', color: '#a074c4', runnable: true },
     sgdk: { lang: 'sgdk', file: 'main.c', icon: 'SG', color: '#e06c75', runnable: false, console: 'genesis' },
     m68k: { lang: 'm68k', file: 'main.asm', icon: '68K', color: '#cc6d2e', runnable: false, console: 'genesis' },
-    sonic: { lang: 'm68k', file: 'notes.asm', icon: 'S', color: '#3b82f6', runnable: false, console: 'genesis' },
     nes: { lang: 'asm6502', file: 'main.s', icon: 'NES', color: '#e5484d', runnable: false, console: 'nes' },
   };
-  const ORDER = ['c', 'cpp', 'sgdk', 'm68k', 'sonic', 'nes'];
+  const ORDER = ['c', 'cpp', 'sgdk', 'm68k', 'nes'];
   // TRACKS[id].console: the console preview tab a track gets (none for C and C++).
   const CONSOLE_NAMES = { genesis: 'Genesis', nes: 'NES' };
 
@@ -18,6 +17,7 @@
   const APP_NAME = "Ashley's Code Tutor";
   let settings = {
     model: 'opus', effort: 'medium', resolved: {}, fontSize: 12, lastTrack: null, lessonsCollapsed: false,
+    skill: 'beginner',   // picked on the course screen: how the tutor talks to you (prompts.js SKILLS)
     user: { name: '', avatar: null },
     editor: { minimap: true, wordWrap: false },
     terminal: { buildSteps: false },   // also show the compiler command, build time and exit code
@@ -153,7 +153,6 @@
   async function checkClaude() {
     claude = await ACT.native.call('claude.status').catch(() => ({ found: false }));
     renderClaudeBanner();
-    renderHomeClaude();
     return claude;
   }
 
@@ -173,7 +172,7 @@
     await checkClaude();
   }
 
-  // ---------- home: choose a language ----------
+  // ---------- the course screen ----------
 
   // The character select screen comes between choosing a language and the lesson.
   async function showSelect(id) {
@@ -194,45 +193,21 @@
     document.body.classList.remove('in-track');
     trackId = null;
     setTitle();
-    const states = {};
-    for (const id of ORDER) states[id] = await ACT.store.readJSON(`tracks/${id}/state.json`, null);
-    const cards = ORDER.map((id) => {
+    const courses = [];
+    for (const id of ORDER) {
       const t = ACT.ROADMAPS[id];
-      const meta = TRACKS[id];
-      if (!t) return '';
-      const st = states[id];
-      const done = st && st.done ? Object.keys(st.done).length : 0;
-      const total = t.lessons.length + (st && st.added ? st.added.length : 0);
-      const progress = st ? `<div class="card-progress"><div style="width:${Math.round((done / total) * 100)}%"></div></div>
-        <div class="card-sub">${done} of ${total} lessons finished</div>` : `<div class="card-sub">${total} lessons${t.needs ? ` · best after ${esc(t.needs)}` : ''}</div>`;
-      return `<button class="card" data-track="${id}">
-        <div class="card-icon" style="color:${meta.color};border-color:${meta.color}55">${meta.icon}</div>
-        <div class="card-body"><div class="card-title">${esc(t.name)}</div><div class="card-blurb">${esc(t.blurb)}</div>${progress}</div>
-        ${st ? '<div class="card-go">Continue →</div>' : '<div class="card-go">Start →</div>'}
-      </button>`;
-    }).join('');
-    $('#home').innerHTML = `
-      <div class="home-inner">
-        <div class="home-brand"><div class="logo">ACT</div><div><div class="home-name">Ashley's Code Tutor</div><div class="home-tag">What do you want to learn?</div></div></div>
-        <div class="cards">${cards}</div>
-        <div class="home-foot">
-          <div class="home-claude"></div>
-          <div class="home-path">Suggested path: <b>C</b> → <b>SGDK</b> → <b>68000 Assembly</b> → <b>Sonic ROM Hacking</b>. C++ and 6502 for the NES are optional side roads.</div>
-        </div>
-      </div>`;
-    $('#home').querySelectorAll('.card').forEach((c) => c.addEventListener('click', () => showSelect(c.dataset.track)));
-    renderHomeClaude();
-  }
-
-  function renderHomeClaude() {
-    const el = document.querySelector('.home-claude');
-    if (!el) return;
-    if (claude.found === null || claude.found === undefined) el.innerHTML = '<span class="dot wait"></span>Checking Claude Code…';
-    else if (!claude.found) el.innerHTML = '<span class="dot bad"></span>Claude Code isn\'t installed. The tutor needs it (claude.com/code).';
-    else if (claude.signedIn === false) el.innerHTML = '<span class="dot bad"></span>Claude Code is signed out. <button class="link" id="home-signin">Sign in</button>';
-    else el.innerHTML = `<span class="dot ok"></span>Tutor connected to your Claude plan · ${esc(ACT.chat.modelName(settings.model))}, ${esc(settings.effort)} effort`;
-    const b = document.getElementById('home-signin');
-    if (b) b.addEventListener('click', signIn);
+      const st = await ACT.store.readJSON(`tracks/${id}/state.json`, null);
+      courses.push({
+        id, name: t.name, blurb: t.blurb, needs: t.needs, icon: TRACKS[id].icon, color: TRACKS[id].color,
+        started: !!st, done: st && st.done ? Object.keys(st.done).length : 0,
+        total: t.lessons.length + (st && st.added ? st.added.length : 0),
+      });
+    }
+    ACT.home.show({
+      courses, skill: settings.skill, startOn: settings.lastTrack,
+      onPick: showSelect,
+      onSkill: (skill) => saveSettings({ skill }),
+    });
   }
 
   // ---------- tracks and lessons ----------
@@ -496,22 +471,23 @@
     return String((ch && ch.instructions) || '').trim();
   }
 
-  // Changes when the character or the Special Instructions change; the tutor then starts a fresh
-  // conversation, because Claude keeps a conversation's instructions fixed.
+  // Changes when the character, the Special Instructions or the skill level change; the tutor then
+  // starts a fresh conversation, because Claude keeps a conversation's instructions fixed.
   function personaKey() {
-    const who = character() ? character().id : 'none';
+    let key = character() ? character().id : 'none';
+    if (settings.skill !== 'beginner') key += `+${settings.skill}`;
     const extra = specialInstructions();
-    if (!extra) return who;
+    if (!extra) return key;
     let h = 5381;
     for (let i = 0; i < extra.length; i++) h = ((h * 33) ^ extra.charCodeAt(i)) >>> 0;
-    return `${who}+i${h.toString(36)}`;
+    return `${key}+i${h.toString(36)}`;
   }
 
   function systemPrompt() {
     const extra = specialInstructions();
     const persona = character() ? ACT.characters.rolePrompt(character(), extra)
       : extra ? `# Special instructions from the learner\nFollow these as long as things stay PG and the lesson comes first:\n${extra}` : '';
-    return ACT.prompts.system(trackId, ACT.ROADMAPS[trackId], lessons, persona);
+    return ACT.prompts.system(trackId, ACT.ROADMAPS[trackId], lessons, persona, settings.skill);
   }
 
   function renderCharButton() {
