@@ -28,7 +28,7 @@
       </div>
       <div class="panel-body">
         <div class="term" data-view="terminal" tabindex="0"><pre class="term-out"></pre>
-          <div class="term-input" hidden><span class="term-prompt">›</span><input type="text" spellcheck="false" autocomplete="off" placeholder="Type here and press Return (⌃D ends input, ⌃C stops)"></div>
+          <div class="term-input" hidden><span class="term-prompt">›</span><input type="text" spellcheck="false" autocomplete="off" aria-label="Input for the program"></div>
         </div>
         <div class="problems" data-view="problems" hidden></div>
         <div class="console-pane" data-view="console" hidden>

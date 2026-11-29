@@ -1,17 +1,18 @@
-// The character select screen, shown after picking a course. Street Fighter II-style:
-// a big animated preview, a row of slots (the first is "no character"), and a Special Instructions
-// field for the highlighted tutor. Arrow keys / Return / Escape work, with Ace Attorney's menu sounds.
+// The tutor select screen ("Select A Tutor"), shown after picking a course. Same PS1/Saturn style as
+// the course screen: a carousel with one big card for the highlighted tutor, its neighbors peeking out
+// on either side, and that tutor's Special Instructions under it. The first card is "No tutor", then
+// each character, then a few "coming soon" cards. ←/→ flip, Return starts, Esc goes back, with Ace
+// Attorney's menu sounds.
 (function (ACT) {
   const esc = (s) => ACT.util.escapeHTML(s);
-  const EMPTY_SLOTS = 4;      // "coming soon" slots after the real characters
+  const SOON_CARDS = 4;       // "coming soon" cards after the real characters
 
   let root = null;
   let trackId = null;
-  let slots = [];             // [{kind: 'none'|'char'|'soon', char}]
+  let cards = [];             // [{kind: 'none'|'char'|'soon', char}]
   let cursor = 0;
   let instructions = {};      // tutor ('none' or a character id) -> Special Instructions text
-  let previewPlayer = null;
-  let slotPlayers = [];
+  let player = null;          // the big card's sprite
   let onDone = null;
   let confirming = false;
 
@@ -21,24 +22,22 @@
     confirming = false;
     root = document.getElementById('select');
     const chars = ACT.characters.list();
-    slots = [{ kind: 'none' }].concat(chars.map((c) => ({ kind: 'char', char: c })));
-    for (let i = 0; i < EMPTY_SLOTS; i++) slots.push({ kind: 'soon' });
+    cards = [{ kind: 'none' }].concat(chars.map((c) => ({ kind: 'char', char: c })));
+    for (let i = 0; i < SOON_CARDS; i++) cards.push({ kind: 'soon' });
     instructions = Object.assign({}, ACT.app.settings().characterInstructions || {});
     if (current && current.instructions != null) instructions[current.id || 'none'] = current.instructions;
-    if (current && current.id) {
-      cursor = Math.max(0, slots.findIndex((s) => s.char && s.char.id === current.id));
-    } else cursor = current === undefined && chars.length ? 1 : 0;
+    // Start on the course's tutor; the first time, on the first character.
+    if (current && current.id) cursor = Math.max(0, cards.findIndex((c) => c.char && c.char.id === current.id));
+    else cursor = current === undefined && chars.length ? 1 : 0;
+    document.body.classList.add('at-select');   // first, so the card has a size to fit the sprite to
     render();
-    document.body.classList.add('at-select');
     document.addEventListener('keydown', onKey, true);
   }
 
   function hide() {
     document.body.classList.remove('at-select');
     document.removeEventListener('keydown', onKey, true);
-    if (previewPlayer) previewPlayer.stop();
-    slotPlayers.forEach((pl) => pl.stop());
-    slotPlayers = [];
+    if (player) player.stop();
   }
 
   function render() {
@@ -46,149 +45,127 @@
     root.innerHTML = `
       <div class="sel-wrap">
         <div class="sel-top">
-          <button class="sel-back">‹ Courses</button>
-          <div class="sel-title">Choose your tutor</div>
+          <button class="sel-back">◀ Courses</button>
+          <h1 class="ps-title">Select A Tutor</h1>
           <div class="sel-track">${esc(track.name)}</div>
         </div>
-        <div class="sel-main">
-          <div class="sel-preview">
-            <div class="sel-spot"><canvas class="sel-big"></canvas><div class="sel-none-big">No character</div></div>
-            <div class="sel-info">
-              <div class="sel-name"></div>
-              <div class="sel-style"></div>
-              <div class="sel-blurb"></div>
-            </div>
+        <div class="sel-stage">
+          <button class="ps-box sel-side" data-step="-1"></button>
+          <button class="sel-arrow" data-step="-1" aria-label="Previous tutor">${arrow(-1)}</button>
+          <div class="ps-box is-lit sel-card">
+            <div class="sel-name"></div>
+            <div class="sel-style"></div>
+            <div class="sel-art"><canvas class="sel-sprite"></canvas><div class="sel-mark"></div></div>
           </div>
+          <button class="sel-arrow" data-step="1" aria-label="Next tutor">${arrow(1)}</button>
+          <button class="ps-box sel-side" data-step="1"></button>
         </div>
-        <div class="sel-grid">
-          ${slots.map((s, i) => `
-            <div class="slot ${s.kind}" data-i="${i}">
-              <div class="slot-frame">
-                ${s.kind === 'char' ? '<canvas class="slot-canvas"></canvas>' : s.kind === 'none' ? '<div class="slot-none">∅</div>' : '<div class="slot-soon">?</div>'}
-                <div class="slot-tag">YOU</div>
-              </div>
-              <div class="slot-name">${s.kind === 'char' ? esc(s.char.name) : s.kind === 'none' ? 'No character' : 'Coming soon'}</div>
-            </div>`).join('')}
+        <div class="sel-dots">${cards.map((c, i) => `<button class="sel-dot" data-i="${i}" data-kind="${c.kind}" aria-label="${esc(title(c))}"></button>`).join('')}</div>
+        <div class="sel-blurb"></div>
+        <div class="sel-bottom">
+          <label class="ps-box sel-instr">
+            <span class="sel-gold">Special Instructions</span> <span class="sel-for"></span>
+            <textarea id="sel-instr" rows="2" maxlength="600" spellcheck="true"></textarea>
+          </label>
+          <button class="ps-box sel-start">Start</button>
         </div>
-        <div class="sel-instr">
-          <label class="sel-instr-label" for="sel-instr">Special Instructions: <span class="sel-instr-for"></span></label>
-          <textarea id="sel-instr" rows="2" maxlength="600" spellcheck="true"
-            placeholder="Anything your tutor should keep in mind. For example: “Explain things with cooking comparisons,” or “Call me Captain.”"></textarea>
-        </div>
-        <div class="sel-foot">
-          <div class="sel-hint">← → choose · Return start · Esc back · ⌘Return starts while typing</div>
-          <button class="sel-start">Start ▶</button>
-        </div>
+        <div class="sel-hint">←→ Choose · Return Start · Esc Back · ⌘Return starts while typing</div>
       </div>`;
     root.querySelector('.sel-back').addEventListener('click', back);
     root.querySelector('.sel-start').addEventListener('click', confirm);
-    root.querySelectorAll('.slot').forEach((el) => {
-      const i = +el.dataset.i;
-      el.addEventListener('click', () => move(i));
-      el.addEventListener('dblclick', () => { move(i); confirm(); });
-    });
+    root.querySelectorAll('[data-step]').forEach((el) => el.addEventListener('click', () => move(cursor + +el.dataset.step)));
+    root.querySelectorAll('.sel-dot').forEach((el) => el.addEventListener('click', () => move(+el.dataset.i)));
     const field = root.querySelector('#sel-instr');
-    field.addEventListener('input', () => { const k = slotKey(slots[cursor]); if (k) instructions[k] = field.value; });
-    previewPlayer = new ACT.characters.SpritePlayer(root.querySelector('.sel-big'), { view: 'stage' });
-    slotPlayers = [];
-    root.querySelectorAll('.slot.char').forEach((el) => {
-      const s = slots[+el.dataset.i];
-      const pl = new ACT.characters.SpritePlayer(el.querySelector('.slot-canvas'), { view: 'bust' });
-      pl.setCharacter(s.char);
-      pl.fit(98, 98);
-      slotPlayers.push(pl);
-    });
-    update(false);
+    field.addEventListener('input', () => { const k = tutorKey(cards[cursor]); if (k) instructions[k] = field.value; });
+    player = new ACT.characters.SpritePlayer(root.querySelector('.sel-sprite'), { view: 'stage' });
+    update(0);
   }
 
-  // Which tutor a slot's Special Instructions belong to ('none' = the plain tutor; none for "coming soon").
-  function slotKey(s) { return s.kind === 'char' ? s.char.id : s.kind === 'none' ? 'none' : null; }
+  function title(c) { return c.kind === 'char' ? c.char.fullName || c.char.name : c.kind === 'none' ? 'No tutor' : 'Coming soon'; }
 
-  // (Slots are picked by click or arrow keys, not by hovering, so the mouse passing over them on its
-  // way to the Special Instructions field doesn't switch tutors.)
+  // Which tutor a card's Special Instructions belong to ('none' = the plain tutor; none for "coming soon").
+  function tutorKey(c) { return c.kind === 'char' ? c.char.id : c.kind === 'none' ? 'none' : null; }
+
   function move(i) {
-    if (confirming || i === cursor || i < 0 || i >= slots.length) return;
+    if (confirming || i === cursor || i < 0 || i >= cards.length) return;
+    const step = Math.sign(i - cursor);
     cursor = i;
     ACT.sound.play('selectblip', { volume: 0.6 });
-    update(true);
+    update(step);
   }
 
-  function update(animate) {
-    root.querySelectorAll('.slot').forEach((el) => el.classList.toggle('cursor', +el.dataset.i === cursor));
-    const s = slots[cursor];
-    const big = root.querySelector('.sel-big');
-    const none = root.querySelector('.sel-none-big');
-    const name = root.querySelector('.sel-name');
-    const style = root.querySelector('.sel-style');
-    const blurb = root.querySelector('.sel-blurb');
-    const start = root.querySelector('.sel-start');
-    start.disabled = s.kind === 'soon';
-    // The Special Instructions field shows what was typed for the highlighted tutor.
+  // Fills in the cards for the tutor at the cursor. step: which way the carousel just turned (0 = none).
+  function update(step) {
+    const c = cards[cursor];
+    const card = root.querySelector('.sel-card');
+    card.querySelector('.sel-name').textContent = title(c);
+    card.querySelector('.sel-style').textContent = c.kind === 'char' ? c.char.style : c.kind === 'none' ? 'Just the tutor' : '';
+    card.querySelector('.sel-mark').textContent = c.kind === 'none' ? '∅' : c.kind === 'soon' ? '?' : '';
+    const art = card.querySelector('.sel-art');
+    if (c.kind === 'char') {
+      player.setCharacter(c.char);
+      player.setEmotion(c.char.defaultEmotion);
+      player.fit(art.clientWidth, art.clientHeight);
+    } else player.setCharacter(null);
+    root.querySelectorAll('.sel-side').forEach((side) => fillSide(side, cards[cursor + +side.dataset.step]));
+    root.querySelectorAll('.sel-arrow').forEach((a) => { a.style.visibility = cards[cursor + +a.dataset.step] ? '' : 'hidden'; });
+    root.querySelectorAll('.sel-dot').forEach((d) => d.classList.toggle('on', +d.dataset.i === cursor));
+    root.querySelector('.sel-blurb').textContent = c.kind === 'char' ? c.char.blurb : c.kind === 'none'
+      ? 'Learn with the plain tutor chat: no character, no scene, no sound effects.'
+      : 'More tutors (stern, warm, matronly, tsundere and more) can join this roster.';
+    // The Special Instructions box shows what was typed for this tutor.
     const field = root.querySelector('#sel-instr');
-    const key = slotKey(s);
+    const key = tutorKey(c);
     field.disabled = !key;
     field.value = key ? (instructions[key] || '') : '';
-    root.querySelector('.sel-instr-for').textContent = s.kind === 'char' ? `for ${s.char.name}` : s.kind === 'none' ? 'for the plain tutor' : '';
-    if (s.kind === 'char') {
-      big.hidden = false;
-      none.hidden = true;
-      previewPlayer.setCharacter(s.char);
-      previewPlayer.setEmotion('cheerful');
-      const spot = root.querySelector('.sel-spot').getBoundingClientRect();
-      previewPlayer.fit(spot.width || 300, spot.height || 300);
-      name.textContent = s.char.fullName || s.char.name;
-      style.textContent = s.char.style + (s.char.test ? ' · test character' : '');
-      blurb.textContent = s.char.blurb;
-    } else {
-      previewPlayer.setCharacter(null);
-      big.hidden = true;
-      none.hidden = false;
-      none.textContent = s.kind === 'none' ? 'No character' : '?';
-      name.textContent = s.kind === 'none' ? 'Just the tutor' : 'Coming soon';
-      style.textContent = s.kind === 'none' ? 'No roleplay' : '';
-      blurb.textContent = s.kind === 'none'
-        ? 'Learn with the plain tutor chat: no character, no scene, no sound effects.'
-        : 'More tutors (stern, warm, matronly, tsundere and more) can join this roster.';
+    root.querySelector('.sel-for').textContent = c.kind === 'char' ? `for ${c.char.name}` : c.kind === 'none' ? 'for the plain tutor' : '';
+    root.querySelector('.sel-start').disabled = c.kind === 'soon';
+    if (step) {
+      card.classList.remove('from-left', 'from-right');
+      void card.offsetWidth;
+      card.classList.add(step > 0 ? 'from-right' : 'from-left');
     }
-    if (animate) {
-      const info = root.querySelector('.sel-info');
-      info.classList.remove('pop');
-      void info.offsetWidth;
-      info.classList.add('pop');
-    }
+  }
+
+  // A neighbor card, dimmed: the tutor's face, or the "no tutor" / "coming soon" mark.
+  function fillSide(side, c) {
+    side.style.visibility = c ? '' : 'hidden';
+    if (!c) return;
+    side.innerHTML = c.kind === 'char'
+      ? `<img src="${ACT.characters.avatarURL(c.char)}" alt=""><span>${esc(c.char.name)}</span>`
+      : `<span class="sel-q">${c.kind === 'none' ? '∅' : '?'}</span><span>${title(c)}</span>`;
   }
 
   function onKey(e) {
     if (!document.body.classList.contains('at-select')) return;
-    // Typing Special Instructions: keys stay in the field (⌘Return starts, Esc leaves the field).
+    if (document.querySelector('.ui-dialog') || !document.getElementById('prefs').hidden || !document.getElementById('about').hidden) return;
+    // Typing Special Instructions: keys stay in the box (⌘Return starts, Esc leaves the box).
     if (e.target && e.target.id === 'sel-instr') {
       if (e.key === 'Enter' && e.metaKey) { e.preventDefault(); confirm(); }
       else if (e.key === 'Escape') { e.preventDefault(); e.target.blur(); }
       return;
     }
-    if (e.key === 'ArrowRight') { e.preventDefault(); move(Math.min(slots.length - 1, cursor + 1)); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); move(Math.max(0, cursor - 1)); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); move(cursor + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); move(cursor - 1); }
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); confirm(); }
     else if (e.key === 'Escape') { e.preventDefault(); back(); }
   }
 
   function confirm() {
-    const s = slots[cursor];
-    if (confirming || s.kind === 'soon') return;
+    const c = cards[cursor];
+    if (confirming || c.kind === 'soon') return;
     confirming = true;
-    const text = String(instructions[slotKey(s)] || '').trim();
-    const choice = { id: s.kind === 'char' ? s.char.id : null, instructions: text };
+    const choice = { id: c.kind === 'char' ? c.char.id : null, instructions: String(instructions[tutorKey(c)] || '').trim() };
     ACT.app.saveSettings({ characterInstructions: instructions });
-    const el = root.querySelector('.slot.cursor');
-    if (el) el.classList.add('chosen');
-    if (s.kind === 'char') {
+    root.querySelector('.sel-card').classList.add('chosen');
+    if (c.kind === 'char') {
       ACT.sound.play('selectjingle', { volume: 0.7 });
-      previewPlayer.setEmotion('delighted');
+      player.setEmotion('delighted');
     } else ACT.sound.play('selectblip2', { volume: 0.6 });
     setTimeout(() => {
       hide();
       if (onDone) onDone(choice);
-    }, s.kind === 'char' ? 900 : 250);
+    }, c.kind === 'char' ? 900 : 250);
   }
 
   function back() {
@@ -196,6 +173,16 @@
     ACT.sound.play('cancel', { volume: 0.6 });
     hide();
     ACT.app.showHome();
+  }
+
+  // A pixel triangle pointing left (-1) or right (1): gold with a dark outline.
+  function arrow(dir) {
+    const rows = [...Array(15)].map((_, y) => {
+      const w = 7 - Math.abs(7 - y);
+      return `<rect x="${dir < 0 ? 8 - w : 0}" y="${y}" width="${w + 1}" height="1" fill="#05061a"/>` +
+        (w > 1 ? `<rect x="${dir < 0 ? 9 - w : 1}" y="${y}" width="${w - 1}" height="1" fill="#ffe680"/>` : '');
+    }).join('');
+    return `<svg width="18" height="30" viewBox="0 0 9 15" shape-rendering="crispEdges" aria-hidden="true">${rows}</svg>`;
   }
 
   ACT.select = { show, hide };

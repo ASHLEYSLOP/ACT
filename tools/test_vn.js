@@ -53,7 +53,7 @@
   log('select screen up');
   window.ACT_TEST_STAGE = 'select';
   await wait(2500);
-  document.querySelector('.slot.char').click();
+  document.querySelector('.sel-dot[data-kind="char"]').click();
   await wait(400);
   document.querySelector('.sel-start').click();
   await until(() => document.body.classList.contains('in-track'), 10000);

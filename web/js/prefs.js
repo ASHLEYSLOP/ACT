@@ -87,7 +87,7 @@
               <div class="pf-avatar">${avatarHTML()}</div>
               <div class="pf-col">
                 <label class="pf-label" for="pf-name">Your name</label>
-                <input id="pf-name" type="text" maxlength="40" placeholder="Shown as “U” until you add one" value="${esc(d.user.name)}">
+                <input id="pf-name" type="text" maxlength="40" value="${esc(d.user.name)}">
                 <div class="pf-btns">
                   <button class="pf-btn" data-do="pick">Choose Avatar…</button>
                   <button class="pf-btn" data-do="clear" ${d.user.avatar ? '' : 'hidden'}>Remove Avatar</button>

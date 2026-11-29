@@ -34,10 +34,8 @@
     render();
   }
 
-  // Once: the background tile, and the keys.
   function setup() {
     root.dataset.ready = '1';
-    root.style.setProperty('--hm-tile', `url(${tile()})`);
     document.addEventListener('keydown', onKey);
   }
 
@@ -46,12 +44,12 @@
     const skill = skills.find((s) => s.id === opts.skill) || skills[0];
     root.innerHTML = `
       <div class="hm-inner">
-        <h1 class="hm-title">Select A Course</h1>
+        <h1 class="ps-title">Select A Course</h1>
         <div class="hm-grid">
         ${opts.courses.map((c, i) => `
           <div class="hm-row" data-i="${i}">
             <span class="hm-cursor">${cursorSVG()}</span>
-            <div class="hm-box hm-course" data-track="${c.id}">
+            <div class="ps-box hm-course" data-track="${c.id}">
               <div class="hm-icon" style="--c:${c.color}">${esc(c.icon)}</div>
               <div class="hm-text">
                 <div class="hm-name">${esc(c.name)}</div>
@@ -66,7 +64,7 @@
         </div>
         <div class="hm-row" data-i="${rows.length - 1}">
           <span class="hm-cursor">${cursorSVG()}</span>
-          <div class="hm-box hm-skill">
+          <div class="ps-box hm-skill">
             <div class="hm-label">Skill</div>
             <div class="hm-levels">${skills.map((s) => `<button class="hm-level ${s.id === skill.id ? 'on' : ''}" data-skill="${s.id}">${esc(s.label)}</button>`).join('')}</div>
             <div class="hm-skill-blurb">${esc(skill.blurb)}</div>
@@ -165,6 +163,9 @@
     }
     return c.toDataURL('image/png');
   }
+
+  // The tile is shared with the tutor select screen (app.css, #select::before).
+  document.documentElement.style.setProperty('--ps-tile', `url(${tile()})`);
 
   ACT.home = { show };
 })(window.ACT = window.ACT || {});

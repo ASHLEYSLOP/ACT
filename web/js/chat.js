@@ -146,7 +146,7 @@
       <div class="chat-list"></div>
       <div class="chat-status" hidden></div>
       <div class="chat-compose">
-        <textarea rows="1" placeholder="Message your tutor…"></textarea>
+        <textarea rows="1" aria-label="Message the tutor"></textarea>
         <button class="send" title="Send (Return)">↑</button>
         <button class="stop" title="Stop the reply" hidden>■</button>
       </div>`;
@@ -270,8 +270,6 @@
 
   // Re-draws messages after the character or your avatar changes.
   function refresh() {
-    const c = ACT.app.character();
-    inputEl.placeholder = c ? `Message ${c.name}…` : 'Message your tutor…';
     if (track) renderAll();
   }
 
