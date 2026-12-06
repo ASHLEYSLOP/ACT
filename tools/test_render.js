@@ -50,6 +50,17 @@
       ? 'PASS picture becomes a link'
       : `FAIL picture becomes a link: ${box.innerHTML}`,
   );
+  // Only the renderer's own classes survive, and links keep their address (security review S02).
+  box.innerHTML = ACT.chat.md(
+    'See [Plutiedev](https://plutiedev.com/) and <code><span/class="chip"/data-do="lesson"/data-id="c-05">x</span></code>\n\n```c\nint x;\n```',
+  );
+  const kept = box.querySelector('a[data-href="https://plutiedev.com/"]');
+  const snippet = box.querySelector('pre.snippet .snippet-lang');
+  log(
+    kept && snippet && !box.querySelector('.chip, [data-do], [data-id]')
+      ? 'PASS only the renderer adds classes and data'
+      : `FAIL only the renderer adds classes and data: ${box.innerHTML}`,
+  );
   box.remove();
   log('DONE');
 })();

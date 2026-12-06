@@ -181,14 +181,29 @@
     'a',
   ];
   const MD_ATTRS = ['href', 'title', 'class', 'data-href', 'data-lang', 'align', 'start'];
+  // The only classes the renderer above gives Markdown. Any other class (or data- attribute) in a reply
+  // is removed, so a reply can't dress text up as one of ACT's own chips or buttons (security review S02).
+  const MD_CLASSES = new Set(['snippet', 'snippet-lang']);
 
   // Chat text (the tutor's replies and your messages) becomes HTML only here: marked renders the
   // Markdown, then DOMPurify keeps only what Markdown makes. marked alone isn't enough: after an
   // inline <code> tag it stops escaping the raw text that follows (audit ACT-B01).
+  let purifyReady = false;
   function md(text) {
     setupMarked();
     if (!window.marked || !window.DOMPurify) return `<p>${esc(text).replace(/\n/g, '<br>')}</p>`;
-    return window.DOMPurify.sanitize(window.marked.parse(text), { ALLOWED_TAGS: MD_TAGS, ALLOWED_ATTR: MD_ATTRS });
+    if (!purifyReady) {
+      purifyReady = true;
+      window.DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
+        if (data.attrName === 'class' && !data.attrValue.split(/\s+/).every((c) => !c || MD_CLASSES.has(c)))
+          data.keepAttr = false;
+      });
+    }
+    return window.DOMPurify.sanitize(window.marked.parse(text), {
+      ALLOWED_TAGS: MD_TAGS,
+      ALLOWED_ATTR: MD_ATTRS,
+      ALLOW_DATA_ATTR: false,
+    });
   }
 
   function colorize(el) {
