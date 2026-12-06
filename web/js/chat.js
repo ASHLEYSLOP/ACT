@@ -32,10 +32,10 @@
   //               done, and only here, so a busy reply's course is always `track`.
   //   typing      a finished reply is still being typed by the tutor character (`tw`).
   //   background  you left the course while it was claimed or busy (`background`, by request id). It's
-  //               saved into its own course's chat when done, or becomes busy again if you go back first
-  //               (Ashley's decision, ACT-F03). While its course is opening, a finished one waits for
-  //               load() (`opening`, review LB03). A course has at most one: it can't send another
-  //               while one is on its way.
+  //               saved into its own course's chat when done (a note with Retry if it failed), or becomes
+  //               busy again if you go back first (Ashley's decisions, ACT-F03). While its course is
+  //               opening, a finished or failed one waits for load() (`opening`, review LB03). A course
+  //               has at most one: it can't send another while one is on its way.
   // The tutor is free when nothing is claimed, busy or typing. Whatever waits for that (`whenFreeQueue`)
   // goes when a claim ends (claiming()), a reply finishes or fails, or typing ends; leaving the course
   // forgets it.
@@ -56,6 +56,7 @@
   let holdSeq = 0;
   const whenFreeQueue = []; // things to do once the tutor is free (ACT-F04)
   let lastFailed = null; // the last request that failed (its error message has a Retry button)
+  const failedAway = new Map(); // by course: a failed request whose Retry waits for you to come back
   let tw = null; // the typewriter printing the latest reply (character mode)
   let monaco = null;
 
@@ -340,10 +341,8 @@
       if (busy && ev.id === busy.id) finish(ev);
     });
     ACT.native.on('tutor.error', (ev) => {
-      // A reply for a course you left that fails is dropped; its course's chat stays as it was.
       const b = background.get(ev.id);
-      if (b && b.track === opening) b.failed = true;
-      else background.delete(ev.id);
+      if (b) failInBackground(b, ev);
       if (busy && ev.id === busy.id) fail(ev);
     });
   }
@@ -386,6 +385,9 @@
     }
     if (busy) background.set(busy.id, busy);
     busy = null;
+    // A failed request's Retry works again when you come back to its course.
+    if (lastFailed) failedAway.set(lastFailed.track, lastFailed);
+    lastFailed = null;
     shown = null;
     courseSeq++;
     whenFreeQueue.length = 0;
@@ -411,7 +413,7 @@
     for (const b of [...background.values()]) {
       if (b.track !== was) continue;
       if (b.finished) finishInBackground(b, b.finished.ev, b.finished.ran);
-      else if (b.failed) background.delete(b.id);
+      else if (b.failed) failInBackground(b, b.failed);
     }
   }
 
@@ -443,10 +445,11 @@
     // A reply asked in this course that was still arriving when you left picks up again. One that
     // finished while the course was opening is added to the chat as a suggestion.
     const finished = [];
+    const failed = [];
     for (const [id, b] of background) {
       if (b.track !== t.id) continue;
       if (b.finished) finished.push(b);
-      else if (b.failed) background.delete(id);
+      else if (b.failed) failed.push(b);
       else if (!busy) {
         background.delete(id);
         busy = b;
@@ -455,6 +458,10 @@
     statusEl.hidden = true;
     renderAll();
     for (const b of finished) finishInBackground(b, b.finished.ev, b.finished.ran);
+    // Retry, under a note that a reply didn't arrive, asks again for this course's failed request.
+    lastFailed = failedAway.get(t.id) || null;
+    failedAway.delete(t.id);
+    for (const b of failed) failInBackground(b, b.failed);
     updateButtons();
     if (busy) setStatus('thinking');
   }
@@ -958,6 +965,37 @@
     }
     backgroundSaves = backgroundSaves
       .then(() => ACT.app.saveAwayReply(b.track, msg, { started: !!msg.text, done }))
+      .catch((e) => console.error(e));
+  }
+
+  // A reply for a course you left that failed: that course's chat says so, with Retry (Ashley's decision;
+  // it used to be dropped without a word). Like finishInBackground, it waits for load() while the course is
+  // opening, goes into the chat you see if the course is open again, or is saved into its chat on disk.
+  function failInBackground(b, ev) {
+    if (opening === b.track) {
+      b.failed = ev;
+      background.set(b.id, b);
+      return;
+    }
+    background.delete(b.id);
+    const err = {
+      role: 'error',
+      text: `The tutor's reply didn't arrive. ${ev.message || 'Unknown error'}`,
+      retry: true,
+      id: ACT.util.uuid(),
+      at: Date.now(),
+    };
+    if (shown === b.track) {
+      lastFailed = b;
+      messages.push(err);
+      listEl.appendChild(renderMessage(err));
+      scrollDown();
+      save();
+      return;
+    }
+    failedAway.set(b.track, b);
+    backgroundSaves = backgroundSaves
+      .then(() => ACT.app.saveAwayReply(b.track, err, { started: false, done: [] }))
       .catch((e) => console.error(e));
   }
 

@@ -9,7 +9,8 @@
 // what waits for the tutor isn't stuck behind a failed request, nor can Retry let a second send in (LB11).
 // Return answers only the newest of two dialogs, and the button that has the focus; menu shortcuts wait
 // while one is open; Tab stays inside Preferences, and nothing behind it answers Return (ACT-F08). Every
-// code card applies to its reply's lesson (Ashley's decision).
+// code card applies to its reply's lesson, and a reply that fails while you're away from its course leaves
+// a note with Retry (Ashley's decisions).
 (async () => {
   const { log, wait, until, check } = window.ACT_TEST;
 
@@ -523,5 +524,37 @@
   await ACT.app.flush();
   check('the other lesson is untouched', (await disk(elsewhere)) === '// ELSEWHERE_WORK\n', await disk(elsewhere));
 
+  // 20. A reply that fails while you're away from its course: the course's chat says so, with Retry, and
+  //     Retry asks again once you're back (Ashley's decision; it used to vanish).
+  await idle();
+  ACT.chat.send('Will this arrive?');
+  await wait(200);
+  await goHome();
+  ACT.native.receive({ kind: 'tutor.error', id: held.shift(), message: 'Network down' });
+  await wait(300);
+  await ACT.chat.flushAway();
+  check(
+    "the course's chat on disk says the reply didn't arrive",
+    /The tutor's reply didn't arrive\. Network down/.test(await chatOnDisk()),
+    (await chatOnDisk()).slice(-200),
+  );
+  await openCourse();
+  await idle();
+  const note = [...document.querySelectorAll('.msg.error')].pop();
+  check(
+    'back in the course, it says so, with Retry',
+    /The tutor's reply didn't arrive/.test(note?.innerText || '') && note.querySelector('[data-do="retry"]'),
+    note?.innerText,
+  );
+  const sentBefore = sends.length;
+  note?.querySelector('[data-do="retry"]')?.click();
+  await until(() => sends.length > sentBefore, 5000);
+  check(
+    'Retry asks again',
+    sends.length === sentBefore + 1 && /Will this arrive\?/.test(sends[sends.length - 1]),
+    `${sends.length - sentBefore} requests`,
+  );
+  reply('It arrived.');
+  await idle();
   log('DONE');
 })();
