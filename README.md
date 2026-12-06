@@ -19,7 +19,7 @@ beside the code editor. Vibe-coded by Ashley Rojas with Claude.
   (focused questions, tutoring when asked). It changes how the tutor talks to you.
 - **Tutor characters** (optional): a character tutors you in Ace Attorney style. Replies type out with voice
   blips while the character's sprite talks and reacts, and after five quiet minutes they chat idly.
-  Maya Fey is the test character.
+  Maya Fey is the one character so far.
 - **Running code:** C and C++ build with Apple's clang (every source file in the lesson, in any folder) and
   run in the terminal pane, where you can type input. Genesis and NES code can't be built or run yet;
   built-in assemblers and emulators are planned.
