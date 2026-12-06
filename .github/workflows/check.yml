@@ -3,7 +3,9 @@
 #     The in-app self-tests (check.sh --app) need a desktop session, so they stay on the Mac.
 #   - on Windows: a compile check, so the Windows code paths keep building until there's a Windows
 #     version of ACT (Ashley's decision: Windows later).
-# Tool versions are pinned here and the action to a commit, so a run checks the same thing every time.
+#   - dependencies: known security advisories for the Rust crates (cargo deny, src-tauri/deny.toml). It
+#     reports without failing the run for now, until its first findings have been looked at (B16).
+# Tool versions are pinned here and the actions to commits, so a run checks the same thing every time.
 name: Checks
 
 on:
@@ -65,3 +67,16 @@ jobs:
       - name: Compile check
         working-directory: src-tauri
         run: cargo check --locked --all-targets
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: src-tauri/Cargo.toml
+          command: check advisories

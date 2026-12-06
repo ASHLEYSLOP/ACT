@@ -32,6 +32,10 @@ echo "== Rust: format and lints"
 echo "== JavaScript and CSS: format and lints (Biome)"
 biome check
 
+echo "== Vendored libraries: each main file matches web/vendor/MANIFEST.md"
+sed -n 's/^| [^|]* | [^|]* | [^|]* | [^|]* | `\([^`]*\)` | `\([0-9a-f]*\)` |$/\2  web\/vendor\/\1/p' web/vendor/MANIFEST.md |
+  shasum -a 256 -c --quiet
+
 echo "== Python tools: format and lints (Ruff)"
 ruff format --check tools
 ruff check tools

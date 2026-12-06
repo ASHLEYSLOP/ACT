@@ -1,0 +1,4 @@
+# `cargo deny check advisories` (the "Dependencies" check on GitHub, audit ACT-B16): known security
+# advisories for the crates ACT is built with, on the platforms it's built for.
+[graph]
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc"]

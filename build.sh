@@ -13,6 +13,12 @@ STAGE="build.noindex/web"
 mkdir -p build.noindex
 rm -rf "$STAGE"
 cp -R web "$STAGE"
+# Everything in web/ goes into the app, so a file git doesn't know about is named here (audit ACT-B16).
+UNTRACKED=$(git ls-files --others --exclude-standard web 2>/dev/null || true)
+if [ -n "$UNTRACKED" ]; then
+  echo "Note: these files in web/ aren't in git, but they go into the app:"
+  echo "$UNTRACKED" | sed 's/^/  /'
+fi
 { printf 'window.ACT_ROADMAPS = '; cat curriculum/roadmaps.json; printf ';\n'; } > "$STAGE/js/roadmaps.js"
 python3 -I - "$STAGE/js/characters-data.js" <<'PY'
 import json, sys, pathlib
@@ -32,7 +38,8 @@ if [ "${1:-}" = "--stage-only" ]; then
 fi
 
 # 2. The program.
-(cd src-tauri && cargo build --release --quiet)
+# --locked: exactly the crate versions in Cargo.lock, never newly resolved ones (audit ACT-B16).
+(cd src-tauri && cargo build --release --locked --quiet)
 
 # 3. The app bundle.
 APP="build.noindex/ACT.app"
