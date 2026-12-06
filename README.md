@@ -33,7 +33,8 @@ beside the code editor. Vibe-coded by Ashley Rojas with Claude. Version 0.10.
 the app icon, your name and avatar, editor and terminal options, sound, and the character's text speed.
 
 ## Building
-You need Rust (Homebrew's `rustup`) and Apple's Command Line Tools; the tutor also needs Claude Code.
+You need Rust (Homebrew's `rustup`) and Apple's Command Line Tools; the tutor also needs Claude Code 2.1.248
+or later (it runs the tutor with `--restricted`).
 
 ```bash
 ./build.sh            # builds build.noindex/ACT.app
@@ -44,22 +45,23 @@ The version number lives only in `src-tauri/Cargo.toml`. Your data is in
 `~/Library/Application Support/ACT/` (settings, and each course's progress, chat and files).
 
 ## Testing
-`ACT_SELFTEST=<script.js>` runs a script in the app once the page loads, and `ACT_DATA_DIR=<folder>` uses a
-scratch data folder instead of your real one. Put `tools/devlog.js` in front of a test so its log reaches
-the terminal:
+`tools/check.sh` runs every check: formatting and lints (cargo fmt, Clippy, Biome, Ruff; `brew install biome
+ruff`), the Rust tests and the JavaScript tests. `tools/check.sh --app` also builds the app and runs the
+in-app self-tests (`tools/test_render.js`: chat text can't run script; `tools/test_actions.js`: when the
+tutor's code waits for a click).
 
 ```bash
-cat tools/devlog.js tools/test_vn.js > /tmp/test.js
-ACT_DATA_DIR=/tmp/act-test ACT_SELFTEST=/tmp/test.js build.noindex/ACT.app/Contents/MacOS/ACT
+tools/check.sh --app
+tools/selftest.sh tools/test_vn.js   # one in-app self-test, with a scratch data folder
 ```
 
 `test_vn.js` and `test_idle.js` check the character mode with a faked tutor; `test_flow.js` and
-`test_m68k.js` talk to the real tutor.
+`test_m68k.js` talk to the real tutor, so they use your Claude plan.
 
 ## Project layout
 - `web/`: the app itself, a web page. `js/` has one file per part (`app.js` runs it; `home.js`, `select.js`,
   `editor.js`, `output.js`, `chat.js`, `scene.js` and so on), plus `css/`, `characters/`, `backgrounds/`,
-  `sfx/`, `fonts/` and `vendor/` (Monaco and marked).
+  `sfx/`, `fonts/` and `vendor/` (Monaco, marked and DOMPurify; versions in `vendor/MANIFEST.md`).
 - `src-tauri/`: the Rust shell around the page (Tauri), so ACT can later run on Windows too: the window and
   menus (`main.rs`), the page's commands (`bridge.rs`), building and running code (`runner.rs`), Claude Code
   (`tutor.rs`), the data folder (`store.rs`), the app icon (`appicon.rs`).
@@ -70,8 +72,13 @@ ACT_DATA_DIR=/tmp/act-test ACT_SELFTEST=/tmp/test.js build.noindex/ACT.app/Conte
 - `.github/social-preview.png`: the picture at the top of this README (the teal and white icon from
   Preferences), also uploaded as the repo's social preview (Settings › General › Social preview).
 
+## Sharing ACT
+ACT is built for this Mac only: `build.sh` signs it ad hoc. Sharing it with other Macs would need an Apple
+Developer ID signature and notarization, and the custom app icon (Preferences › App icon) would have to
+stop writing into the app bundle, because changing the bundle breaks its signature.
+
 ## Credits
-Monaco Editor and marked (MIT), DotGothic16 (SIL Open Font License, `web/fonts/OFL.txt`), Tauri
+Monaco Editor and marked (MIT), DOMPurify (MPL-2.0 or Apache-2.0), DotGothic16 (SIL Open Font License, `web/fonts/OFL.txt`), Tauri
 (MIT/Apache-2.0) and the Rust libraries in `src-tauri/Cargo.toml`. Maya Fey's sprites were ripped by Shada;
 the sound effects are from *Phoenix Wright: Ace Attorney* via The Sounds Resource (`web/sfx/CREDITS.txt`).
 Ace Attorney characters and sounds © Capcom, used for personal, non-commercial learning.
