@@ -31,12 +31,20 @@
     write: (path, text) => call('store.write', { path, text }),
     list: (path) => call('store.list', { path }),
     remove: (path) => call('store.remove', { path }),
+    // A JSON file, or `fallback` when it doesn't exist. If it can't be read or parsed, ACT says so and
+    // starts that part fresh, keeping a copy of the damaged text as <path>.bad-<date> (audit ACT-B06).
     async readJSON(path, fallback) {
-      const t = await call('store.read', { path }).catch(() => null);
-      if (t == null) return fallback;
+      let text = null;
       try {
-        return JSON.parse(t);
+        text = await call('store.read', { path });
+        return text == null ? fallback : JSON.parse(text);
       } catch (e) {
+        const kept = text == null ? null : `${path}.bad-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`;
+        if (kept) await call('store.write', { path: kept, text }).catch(() => {});
+        ACT.ui.alert(
+          `ACT couldn't read ${path} (${e.message}), so it started that part fresh.` +
+            (kept ? ` The damaged file was copied to ${kept}.` : ''),
+        );
         return fallback;
       }
     },
