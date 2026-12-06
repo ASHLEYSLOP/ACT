@@ -145,6 +145,22 @@ fn write_file(u: &Path, text: &str) -> Result<(), String> {
     })
 }
 
+/// Keeps a copy of a file the page couldn't use (damaged, not UTF-8, unreadable as text), byte for
+/// byte, as <path>.bad-<stamp>, and returns that name. The copy is made here, from the file's bytes, so
+/// even text the page never got is kept (review R4).
+pub fn keep_bad(path: &str, stamp: &str) -> Result<String, String> {
+    let name = bad_name(path, stamp)?;
+    fs::copy(resolve(path)?, resolve(&name)?).map_err(|e| e.to_string())?;
+    Ok(name)
+}
+
+fn bad_name(path: &str, stamp: &str) -> Result<String, String> {
+    if stamp.is_empty() || !stamp.chars().all(|c| c.is_ascii_digit() || c == '-') {
+        return Err(format!("Bad date {stamp}"));
+    }
+    Ok(format!("{path}.bad-{stamp}"))
+}
+
 /// File names (not folders) directly inside a folder, sorted, without hidden files.
 pub fn list(path: &str) -> Vec<String> {
     let Ok(u) = resolve(path) else { return vec![] };
@@ -237,6 +253,18 @@ mod tests {
             Err("not UTF-8 text".to_string())
         );
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_file_is_kept_next_to_it() {
+        let name = bad_name("tracks/c/chat.json", "2026-12-05-23-40-00").unwrap();
+        assert_eq!(name, "tracks/c/chat.json.bad-2026-12-05-23-40-00");
+        assert!(resolve(&name).is_ok());
+        let name = bad_name("settings.json", "2026-12-05-23-40-00").unwrap();
+        assert!(resolve(&name).is_ok());
+        for stamp in ["", "../x", "1/2", "now"] {
+            assert!(bad_name("settings.json", stamp).is_err(), "{stamp:?}");
+        }
     }
 
     #[test]

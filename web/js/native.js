@@ -26,44 +26,50 @@
     });
   }
 
-  const damaged = new Map(); // path → the damaged text already reported this session
+  const damaged = new Map(); // path → the damaged text already reported this session (null: unreadable)
+  // Damaged files ACT couldn't keep a copy of: not saved over until ACT is opened again (review LB10).
+  const uncopied = new Set();
   // 2026-12-05-19-51-15, in local time.
   const stamp = (d) =>
     [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()]
       .map((n) => String(n).padStart(2, '0'))
       .join('-');
+  // The store goes through ACT.native.call as it is when used, so a self-test can stand in for the app.
+  const app = (cmd, args) => ACT.native.call(cmd, args);
   const store = {
-    read: (path) => call('store.read', { path }),
-    write: (path, text) => call('store.write', { path, text }),
-    list: (path) => call('store.list', { path }),
-    remove: (path) => call('store.remove', { path }),
+    read: (path) => app('store.read', { path }),
+    write: (path, text) => app('store.write', { path, text }),
+    list: (path) => app('store.list', { path }),
+    remove: (path) => app('store.remove', { path }),
     // A JSON file, or `fallback` when it doesn't exist. If it can't be read or parsed, ACT says so and
-    // starts that part fresh, keeping a copy of the damaged text as <path>.bad-<local date and time>
-    // (audit ACT-B06). Each damaged file is reported and copied once a session, however often it's read
-    // (review R9).
+    // starts that part fresh, keeping a byte-for-byte copy as <path>.bad-<local date and time> (audit
+    // ACT-B06, review R4). Each damaged file is reported and copied once a session, however often it's
+    // read (review R9). If no copy could be made, the file isn't saved over (see writeJSON).
     async readJSON(path, fallback) {
       let text = null;
       try {
-        text = await call('store.read', { path });
+        text = await app('store.read', { path });
         return text == null ? fallback : JSON.parse(text);
       } catch (e) {
         if (damaged.has(path) && damaged.get(path) === text) return fallback;
         damaged.set(path, text);
-        const kept = text == null ? null : `${path}.bad-${stamp(new Date())}`;
-        const copied =
-          kept &&
-          (await call('store.write', { path: kept, text }).then(
-            () => true,
-            () => false,
-          ));
-        ACT.ui.alert(
-          `ACT couldn't read ${path} (${e.message}), so it started that part fresh.` +
-            (copied ? ` The damaged file was copied to ${kept}.` : ''),
-        );
+        const why = `ACT couldn't read ${path} (${e.message})`;
+        try {
+          const kept = await app('store.keepBad', { path, stamp: stamp(new Date()) });
+          uncopied.delete(path);
+          ACT.ui.alert(`${why}, so it started that part fresh. The damaged file was copied to ${kept}.`);
+        } catch (err) {
+          uncopied.add(path);
+          ACT.ui.alert(
+            `${why}, and couldn't keep a copy of it (${err.message}). It started that part fresh, and won't ` +
+              'save over the file until you open ACT again.',
+          );
+        }
         return fallback;
       }
     },
-    writeJSON: (path, obj) => call('store.write', { path, text: JSON.stringify(obj, null, 2) }),
+    writeJSON: (path, obj) =>
+      uncopied.has(path) ? Promise.resolve() : app('store.write', { path, text: JSON.stringify(obj, null, 2) }),
   };
 
   function uuid() {

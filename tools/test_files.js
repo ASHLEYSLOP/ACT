@@ -1,6 +1,8 @@
 // Self-test (SEED=tools/fixtures/files tools/selftest.sh tools/test_files.js): ACT never loses a file
 // it couldn't read, and says when something can't be read or saved (audit ACT-B04 and ACT-B06, review R1).
-// When a save fails, it asks before you leave the lesson or quit (review R2).
+// When a save fails, it asks before you leave the lesson or quit (review R2). Opening a lesson never
+// rewrites it (review R8). A chat that isn't UTF-8 is kept byte for byte, and one that can't be copied
+// isn't saved over (review R4, LB10).
 (async () => {
   const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -14,10 +16,13 @@
   };
   const check = (name, ok, detail) => log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : `: ${detail}`}`);
 
-  // A fake tutor that answers `answer`, and a record of every file ACT writes.
+  // A fake tutor that answers `answer`, a copy of the damaged m68k chat that fails like a full disk, and
+  // a record of every file ACT writes.
   const writes = [];
   let answer = 'Hi!';
   ACT.native.call = ((real) => (cmd, args) => {
+    if (cmd === 'store.keepBad' && args.path === 'tracks/m68k/chat.json')
+      return Promise.reject(new Error('No space left on device'));
     if (cmd !== 'tutor.send') return real(cmd, args);
     const text = answer;
     setTimeout(() => ACT.native.receive({ kind: 'tutor.done', id: args.id, text, model: 'claude-opus-5-5' }), 100);
@@ -62,7 +67,9 @@
     '',
   );
 
-  // 3. Leaving a lesson writes only what changed, and tiles.chr survives (B04).
+  // 3. Leaving a lesson writes only what changed, and tiles.chr survives (B04). util.h starts with a
+  //    byte-order mark and mixes Windows and Mac line endings, which the editor evens out; it isn't
+  //    rewritten either (R8).
   writes.length = 0;
   await ACT.app.switchLesson('c-02');
   await ACT.app.switchLesson('c-01');
@@ -75,6 +82,12 @@
     );
   const chr = await raw('tracks/c/lessons/c-01/tiles.chr');
   check('tiles.chr is untouched', chr === 'not UTF-8 text', chr);
+  const util = await ACT.store.read('tracks/c/lessons/c-01/util.h');
+  check(
+    'util.h keeps its byte-order mark and line endings',
+    util === '\uFEFF// Shared helpers\r\n#define TWICE(x) ((x) * 2)\r\nint helper(void);\n',
+    JSON.stringify(util),
+  );
   window.monaco.editor
     .getModels()
     .find((m) => /main\.c/.test(m.uri.path))
@@ -183,5 +196,34 @@
   document.querySelector('.ui-dialog [data-v="ok"]')?.click();
   await leaving;
   check('Leave Without Saving leaves', ACT.app.currentLessonId() === 'nes-02', ACT.app.currentLessonId());
+
+  // 6. sgdk's chat.json isn't UTF-8 (Latin-1): ACT copies it byte for byte before starting the chat
+  //    fresh (R4). m68k's is the same, but its copy fails: ACT says so and doesn't save over it (LB10).
+  await ACT.app.showHome();
+  await open('sgdk');
+  check(
+    "a chat that isn't UTF-8 is reported, with its copy",
+    /tracks\/sgdk\/chat\.json \(not UTF-8 text\).*copied to tracks\/sgdk\/chat\.json\.bad-/.test(dialogText()),
+    dialogText() || 'no dialog',
+  );
+  document.querySelector('.ui-dialog [data-v="ok"]')?.click();
+  const sgdk = (await ACT.store.list('tracks/sgdk')).filter((n) => /^chat\.json\.bad-/.test(n));
+  check(
+    'the copy is byte for byte',
+    sgdk.length === 1 && (await raw(`tracks/sgdk/${sgdk[0]}`)) === 'not UTF-8 text',
+    sgdk.join(', ') || 'no copy',
+  );
+  await ACT.app.showHome();
+  await open('m68k');
+  check(
+    'a chat that could not be copied is reported',
+    /tracks\/m68k\/chat\.json.*couldn't keep a copy of it \(No space left on device\)/.test(dialogText()),
+    dialogText() || 'no dialog',
+  );
+  document.querySelector('.ui-dialog [data-v="ok"]')?.click();
+  ACT.chat.note('A note that would save the chat');
+  await ACT.app.flush();
+  const m68k = await raw('tracks/m68k/chat.json');
+  check('and it is not saved over', m68k === 'not UTF-8 text', m68k);
   log('DONE');
 })();

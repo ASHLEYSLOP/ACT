@@ -469,11 +469,15 @@
     lessonId = id;
     state.current = id;
     if (!greeting) state.started[id] = true;
-    savedText = Object.fromEntries(files.map((f) => [f.name, f.text]));
     unopened = new Set(skipped);
     // A lesson with no files gets an empty main file, unless the folder has one ACT can't open.
     const main = TRACKS[trackId].file;
     ACT.editor.load(files, state.openFile[id], TRACKS[trackId].lang, main, !unopened.has(main));
+    // The editor drops a byte-order mark and evens out line endings, so "changed" is measured against
+    // the text it holds, not the file's: opening a lesson never rewrites it (review R8). The empty main
+    // file made just now isn't on disk yet, so it's saved below.
+    const loaded = ACT.editor.getFiles();
+    savedText = Object.fromEntries(files.map((f) => [f.name, loaded[f.name]]));
     ACT.editor.clearHighlights();
     ACT.editor.setDiagnostics([]);
     ACT.output.reset();
@@ -579,12 +583,16 @@
     clearTimeout(saveTimer);
     if (!trackId || !lessonId) return true;
     const dir = `tracks/${trackId}/lessons/${lessonId}`;
+    // This lesson's record of what's on disk: a write that finishes after you've switched lessons
+    // updates this one, not the next lesson's.
+    const saved = savedText;
+    const skip = unopened;
     const failed = [];
     for (const [n, t] of Object.entries(ACT.editor.getFiles())) {
-      if (savedText[n] === t || unopened.has(n)) continue;
+      if (saved[n] === t || skip.has(n)) continue;
       try {
         await ACT.store.write(`${dir}/${n}`, t);
-        savedText[n] = t;
+        saved[n] = t;
       } catch (e) {
         console.error(e);
         failed.push(`${n} (${e.message})`);
