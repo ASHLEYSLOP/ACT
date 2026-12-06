@@ -329,7 +329,8 @@
 
   // Recolors the page (the editor follows through editorTheme()).
   function apply(id) {
-    current = PALETTES[id] ? id : 'vscode';
+    // Object.hasOwn: a hand-edited name like "constructor" mustn't match something every object has.
+    current = Object.hasOwn(PALETTES, id) ? id : 'vscode';
     const root = document.documentElement;
     root.dataset.colors = current;
     KEYS.forEach((k) => root.style.removeProperty(k));

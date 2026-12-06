@@ -27,6 +27,18 @@
   })(ACT.native.call);
 
   await until(() => document.querySelector('.hm-course[data-track="c"]'));
+  await wait(300);
+  const meta = document.querySelector('.hm-course[data-track="c"] .hm-meta');
+  check(
+    "the course list's lesson count is a number",
+    !document.querySelector('.hm-inner img') && /^\d+ \/ \d+ lessons$/.test(meta.textContent.trim()),
+    meta.innerHTML,
+  );
+  check(
+    'an unknown color scheme falls back',
+    document.documentElement.dataset.colors === 'vscode',
+    document.documentElement.dataset.colors,
+  );
   document.querySelector('.hm-course[data-track="c"]').click();
   await until(() => document.body.classList.contains('at-select'));
   await wait(300);
@@ -46,10 +58,22 @@
   const mine = document.querySelector('.msg.user .avatar');
   check(
     'your avatar falls back to your initial',
-    mine && !mine.querySelector('img') && mine.textContent === 'T',
+    mine && !mine.querySelector('img') && mine.textContent === 'U',
     mine?.outerHTML,
   );
   check('the editor uses the default font size', ACT.app.settings().fontSize === 12, ACT.app.settings().fontSize);
+  const ids = [...document.querySelectorAll('.chat-list .msg')].map((m) => m.dataset.mid);
+  check(
+    'every message has its own plain id',
+    ids.length === 6 && new Set(ids).size === ids.length && ids.every((id) => /^[\w-]+$/.test(id)),
+    ids.join(' '),
+  );
+  const fake = [...document.querySelectorAll('.msg.tutor')].pop();
+  check(
+    "a reply can't make its own lesson chip",
+    /Lesson 5/.test(fake.textContent) && !fake.querySelector('.chip, [data-do], [data-id]'),
+    fake.innerHTML,
+  );
 
   ACT.prefs.show();
   await wait(500);
@@ -68,6 +92,8 @@
     banner.textContent,
   );
 
+  // While the content security policy is on, injected handlers can't run, so this check can't fail;
+  // the guard is devlog.js, which reports each blocked handler as an ERROR that fails the test.
   await wait(500);
   check('nothing from the files ran', !window.__xss, `ran from the ${window.__xss}`);
   log('DONE');

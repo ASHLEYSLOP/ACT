@@ -52,12 +52,9 @@
 
   async function start() {
     ACT.ROADMAPS = window.ACT_ROADMAPS || {};
-    const saved = await ACT.store.readJSON('settings.json', {});
-    for (const k of GROUPS) saved[k] = Object.assign({}, settings[k], saved[k] || {});
-    settings = Object.assign(settings, saved);
-    // settings.json can be edited by hand; the editor needs a whole number of points.
-    const size = Number(settings.fontSize);
-    settings.fontSize = Number.isFinite(size) ? Math.max(9, Math.min(28, Math.round(size))) : 12;
+    settings = mergeSettings(settings, await ACT.store.readJSON('settings.json', {}));
+    settings.fontSize = Math.max(9, Math.min(28, Math.round(settings.fontSize)));
+    settings.sound.volume = Math.max(0, Math.min(1, settings.sound.volume));
     ACT.sound.configure(settings.sound);
     ACT.scene.configure(settings.scene);
     applyTheme();
@@ -248,7 +245,7 @@
   async function showSelect(id) {
     await ACT.chat.skipTyping();
     if (trackId) await saveNow();
-    const st = await ACT.store.readJSON(`tracks/${id}/state.json`, null);
+    const st = await readState(id);
     const current = st && st.character ? st.character : undefined;
     document.body.classList.remove('at-home', 'in-track');
     ACT.select.show(id, current, (choice) => openTrack(id, choice));
@@ -269,7 +266,7 @@
     const courses = [];
     for (const id of ORDER) {
       const t = ACT.ROADMAPS[id];
-      const st = await ACT.store.readJSON(`tracks/${id}/state.json`, null);
+      const st = await readState(id);
       courses.push({
         id,
         name: t.name,
@@ -291,7 +288,62 @@
     });
   }
 
+  // settings.json can be edited by hand, so each setting keeps its saved value only if it has the
+  // default's type (a name or picture may also be null); anything else gets the default. Settings made
+  // of several options are merged option by option, so new options get their default too. A map (like
+  // the Special Instructions for each tutor) keeps only its text values (security review S04, S05).
+  function mergeSettings(defaults, saved) {
+    const out = {};
+    for (const [k, def] of Object.entries(defaults)) {
+      const v = isObject(saved) && Object.hasOwn(saved, k) ? saved[k] : undefined;
+      if (isObject(def) && Object.keys(def).length) out[k] = mergeSettings(def, v);
+      else if (isObject(def))
+        out[k] = Object.fromEntries(Object.entries(isObject(v) ? v : {}).filter(([, x]) => typeof x === 'string'));
+      else if (def === null) out[k] = typeof v === 'string' ? v : null;
+      else if (typeof v === typeof def && (typeof v !== 'number' || Number.isFinite(v))) out[k] = v;
+      else out[k] = def;
+    }
+    return out;
+  }
+
   // ---------- tracks and lessons ----------
+
+  // A course's state.json, or null if there's none yet. It can be edited by hand, so only the fields
+  // ACT uses are kept, each of the right type (anything else gets its default): a damaged value can't
+  // stop the course from opening or reach the page as markup (security review S01, S04).
+  async function readState(id) {
+    const st = await ACT.store.readJSON(`tracks/${id}/state.json`, null);
+    if (!isObject(st)) return null;
+    const str = (v) => (typeof v === 'string' ? v : null);
+    const map = (v) => Object.fromEntries(Object.entries(isObject(v) ? v : {}).filter(([, x]) => x != null));
+    const clean = {
+      current: str(st.current),
+      started: map(st.started),
+      done: map(st.done),
+      openFile: Object.fromEntries(Object.entries(map(st.openFile)).filter(([, f]) => typeof f === 'string')),
+      added: (Array.isArray(st.added) ? st.added : [])
+        .filter((a) => isObject(a) && typeof a.id === 'string')
+        .map((a) => ({
+          id: a.id,
+          title: typeof a.title === 'string' ? a.title : 'Extra lesson',
+          goals: Array.isArray(a.goals) ? a.goals.filter((g) => typeof g === 'string') : [],
+          after: str(a.after),
+        })),
+    };
+    if (isObject(st.character))
+      clean.character = {
+        id: str(st.character.id),
+        instructions: typeof st.character.instructions === 'string' ? st.character.instructions : '',
+      };
+    if (typeof st.sessionId === 'string' && /^[0-9a-f-]{36}$/i.test(st.sessionId)) clean.sessionId = st.sessionId;
+    if (typeof st.sessionStarted === 'boolean') clean.sessionStarted = st.sessionStarted;
+    if (typeof st.personaKey === 'string') clean.personaKey = st.personaKey;
+    return clean;
+  }
+
+  function isObject(v) {
+    return v != null && typeof v === 'object' && !Array.isArray(v);
+  }
 
   function computeLessons() {
     const base = (ACT.ROADMAPS[trackId] || { lessons: [] }).lessons.map((l) => Object.assign({}, l));
@@ -317,7 +369,7 @@
     ACT.chat.leave();
     lessonId = null;
     await ACT.chat.flushAway();
-    const st = (await ACT.store.readJSON(`tracks/${id}/state.json`, null)) || {
+    const st = (await readState(id)) || {
       current: null,
       started: {},
       done: {},
@@ -328,10 +380,6 @@
     trackId = id;
     state = st;
     if (choice) state.character = choice;
-    state.started = state.started || {};
-    state.done = state.done || {};
-    state.added = state.added || [];
-    state.openFile = state.openFile || {};
     computeLessons();
     document.body.classList.remove('at-home');
     document.body.classList.add('in-track');
@@ -571,7 +619,7 @@
     const chat = await ACT.store.readJSON(`tracks/${id}/chat.json`, []);
     chat.push(msg);
     await ACT.store.writeJSON(`tracks/${id}/chat.json`, chat);
-    const st = await ACT.store.readJSON(`tracks/${id}/state.json`, null);
+    const st = await readState(id);
     if (!st) return;
     if (started) st.sessionStarted = true;
     st.done = st.done || {};

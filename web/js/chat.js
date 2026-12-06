@@ -26,6 +26,7 @@
   let root, listEl, inputEl, sendBtn, stopBtn, modelSel, effortSel, statusEl, bannerEl;
   let track = null; // the open track: { id }
   let messages = [];
+  const ROLES = ['user', 'tutor', 'note', 'error'];
   let busy = null; // the reply on its way: { id, msg, prompt, opts, attempts, track }
   let claimed = false; // a send has passed the busy check and is on its way to setting busy (ACT-F11)
   // Replies still arriving for a course you left (by request id). Each is saved into its own course's
@@ -317,7 +318,7 @@
   function setSettings(s) {
     resolved = Object.assign({}, s.resolved || {});
     if (MODELS.some((x) => x.id === s.model)) modelSel.value = s.model;
-    if (s.effort) effortSel.value = s.effort;
+    if (EFFORTS.includes(s.effort)) effortSel.value = s.effort;
     labelModels();
   }
 
@@ -355,11 +356,20 @@
   function load(t, msgs) {
     leave();
     track = t;
-    // The saved chat (tracks/<course>/chat.json) can be edited by hand, and message ids go into the
-    // page's markup and selectors: a message whose id isn't a plain token gets a new one.
+    // The saved chat (tracks/<course>/chat.json) can be edited by hand. Only messages with a known role
+    // and text are shown. Message ids go into the page's markup and pick the message a button acts on,
+    // so an id that isn't a plain, unique token gets a new one (security review S03, S04).
+    const seen = new Set();
     messages = (Array.isArray(msgs) ? msgs : [])
-      .filter((m) => m && typeof m === 'object')
-      .map((m) => (/^[\w-]{1,64}$/.test(m.id) ? m : Object.assign(m, { id: ACT.util.uuid() })));
+      .filter((m) => m && typeof m === 'object' && ROLES.includes(m.role) && typeof m.text === 'string')
+      .map((m) => {
+        if (typeof m.id !== 'string' || !/^[\w-]{1,64}$/.test(m.id) || seen.has(m.id)) m.id = ACT.util.uuid();
+        seen.add(m.id);
+        if (typeof m.lesson !== 'string') delete m.lesson;
+        if (m.actions != null)
+          m.actions = Array.isArray(m.actions) ? m.actions.map((r) => (r && typeof r === 'object' ? r : {})) : [];
+        return m;
+      });
     // A reply asked in this course that was still arriving when you left picks up again.
     for (const [id, b] of away) {
       if (b.track !== t.id) continue;

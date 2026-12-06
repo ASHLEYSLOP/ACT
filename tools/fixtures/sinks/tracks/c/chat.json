@@ -4,5 +4,14 @@
     "id": "x\"><img src=x onerror=\"window.__xss='message id'\">",
     "role": "tutor",
     "text": "Here:\n\n```c file=main.c\nint main(void) { return 0; }\n```\n"
+  },
+  { "id": 42, "role": "note", "text": "A number for an id" },
+  { "id": "same", "role": "note", "text": "First of two with one id" },
+  { "id": "same", "role": "note", "text": "Second of two with one id" },
+  { "id": "odd", "role": "user", "text": { "not": "text" } },
+  {
+    "id": "fake",
+    "role": "tutor",
+    "text": "Look: <code><span/class=\"chip\"/data-do=\"lesson\"/data-id=\"c-05\">Lesson 5</span></code>"
   }
 ]
