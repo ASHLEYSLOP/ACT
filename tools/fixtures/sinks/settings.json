@@ -1,0 +1,7 @@
+{
+  "fontSize": "12\"><img src=x onerror=\"window.__xss='fontSize'\">",
+  "user": {
+    "name": "Tester",
+    "avatar": "data:image/png;base64,AAAA\" onerror=\"window.__xss='avatar'"
+  }
+}
