@@ -374,11 +374,47 @@ fn error_code(text: &str) -> &'static str {
         "session-missing"
     } else if matches("not logged in|/login|invalid api key|oauth|authenticat") {
         "signed-out"
-    } else if matches("overloaded|rate limit|529|usage limit|limit reached") {
+    } else if matches(r"overloaded|rate limit|\b529\b|usage limit|limit reached") {
         "busy"
     } else {
         ""
     }
+}
+
+/// Why a finished run isn't a reply, for the page's "tutor.error" (None when it is one). `result` is
+/// Claude Code's closing "result" line: None if there was none, `Err` if it reported an error. An error
+/// Claude Code reported is classified by its own message, not by whatever is on stderr. A run without
+/// the closing line was cut off, even if text arrived; then stderr is all there is to go on (audit
+/// ACT-B11).
+fn failure(
+    text: &str,
+    result: Option<Result<(), String>>,
+    stderr: &str,
+    exit: i32,
+) -> Option<Value> {
+    let said = stderr.trim();
+    let (message, code) = match result {
+        Some(Ok(())) => return None,
+        Some(Err(e)) => {
+            let code = match error_code(&e) {
+                "" if error_code(said) == "session-missing" => "session-missing",
+                code => code,
+            };
+            (e, code)
+        }
+        None if text.is_empty() && !said.is_empty() => (said.to_string(), error_code(said)),
+        None if text.is_empty() => (
+            format!("Claude Code stopped without a reply (exit code {exit})."),
+            "",
+        ),
+        None => (
+            format!("Claude Code stopped before it finished the reply (exit code {exit}). {said}")
+                .trim_end()
+                .to_string(),
+            error_code(said),
+        ),
+    };
+    Some(json!({ "message": message, "code": code, "partial": text }))
 }
 
 fn run(id: &str, path: &Path, a: &Map<String, Value>) {
@@ -439,15 +475,17 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
     let mut last_emit = Instant::now() - Duration::from_secs(1);
     let mut tool_name = String::new();
     let mut tool_json = String::new();
-    let mut result_error: Option<String> = None;
+    let mut result: Option<Result<(), String>> = None;
     let mut usage = Value::Object(Map::new());
     let mut model_used = String::new();
     let mut new_session = session_id.clone();
 
     if let Some(stdout) = child.take_stdout() {
-        for line in BufReader::new(stdout).lines() {
+        // A line that can't be read is skipped and the reading goes on, so Claude Code's output is
+        // always drained and it can't block writing to it (audit ACT-B11).
+        for line in BufReader::new(stdout).split(b'\n') {
             let Ok(line) = line else { break };
-            let Ok(obj) = serde_json::from_str::<Value>(&line) else {
+            let Ok(obj) = serde_json::from_slice::<Value>(&line) else {
                 continue;
             };
             let Some(kind) = obj.get("type").and_then(|v| v.as_str()) else {
@@ -538,27 +576,27 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
                         usage = u.clone();
                     }
                     let subtype = obj.get("subtype").and_then(|v| v.as_str()).unwrap_or("");
+                    result = Some(Ok(()));
                     if obj.get("is_error").and_then(|v| v.as_bool()) == Some(true)
                         || subtype.starts_with("error")
                     {
-                        result_error = Some(
-                            obj.get("result")
-                                .and_then(|v| v.as_str())
-                                .map(String::from)
-                                .or_else(|| {
-                                    obj.get("errors").and_then(|v| v.as_array()).map(|a| {
-                                        a.iter()
-                                            .filter_map(|x| x.as_str())
-                                            .collect::<Vec<_>>()
-                                            .join("; ")
-                                    })
+                        result = Some(Err(obj
+                            .get("result")
+                            .and_then(|v| v.as_str())
+                            .map(String::from)
+                            .or_else(|| {
+                                obj.get("errors").and_then(|v| v.as_array()).map(|a| {
+                                    a.iter()
+                                        .filter_map(|x| x.as_str())
+                                        .collect::<Vec<_>>()
+                                        .join("; ")
                                 })
-                                .unwrap_or_else(|| {
-                                    format!("Claude Code reported an error ({subtype}).")
-                                }),
-                        );
+                            })
+                            .unwrap_or_else(|| {
+                                format!("Claude Code reported an error ({subtype}).")
+                            })));
                     }
-                    if text.is_empty() && result_error.is_none() {
+                    if text.is_empty() && result == Some(Ok(())) {
                         if let Some(r) = obj.get("result").and_then(|v| v.as_str()) {
                             text = r.to_string();
                         }
@@ -583,29 +621,10 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
         );
         return;
     }
-    let code = status.ok().and_then(|s| s.code()).unwrap_or(-1);
-    let problem = result_error.or_else(|| {
-        if text.is_empty() {
-            Some(err_string.trim().to_string())
-        } else {
-            None
-        }
-    });
-    if let Some(e) = problem {
-        if !e.is_empty() || text.is_empty() {
-            let code_name = error_code(&format!("{e} {err_string}"));
-            let message = if e.is_empty() {
-                format!("Claude Code stopped without a reply ({code}).")
-            } else {
-                e
-            };
-            emit(
-                id,
-                "tutor.error",
-                json!({ "message": message, "code": code_name, "partial": text }),
-            );
-            return;
-        }
+    let exit = status.ok().and_then(|s| s.code()).unwrap_or(-1);
+    if let Some(error) = failure(&text, result, &err_string, exit) {
+        emit(id, "tutor.error", error);
+        return;
     }
     emit(id, "tutor.delta", json!({ "text": text }));
     emit(
@@ -757,5 +776,56 @@ mod tests {
         assert_eq!(error_code("Error: 529 overloaded"), "busy");
         assert_eq!(error_code("Claude usage limit reached"), "busy");
         assert_eq!(error_code("something else broke"), "");
+        assert_eq!(
+            error_code("Request 15290 failed"),
+            "",
+            "529 only as a number of its own"
+        );
+    }
+
+    #[test]
+    fn how_a_run_ends() {
+        assert_eq!(failure("Hi!", Some(Ok(())), "", 0), None);
+        // No closing line: the reply was cut off, and what arrived is kept.
+        let cut = failure("Half a re", None, "", 1).unwrap();
+        assert_eq!(cut["partial"], "Half a re");
+        assert_eq!(
+            cut["message"],
+            "Claude Code stopped before it finished the reply (exit code 1)."
+        );
+        let silent = failure("", None, "", 137).unwrap();
+        assert_eq!(
+            silent["message"],
+            "Claude Code stopped without a reply (exit code 137)."
+        );
+        // Claude Code's own error is classified by its message, not by what's on stderr.
+        let own = failure(
+            "",
+            Some(Err("Something failed".into())),
+            "debug: OAuth refresh",
+            1,
+        );
+        assert_eq!(own.unwrap()["code"], "");
+        let own = failure(
+            "",
+            Some(Err("Invalid API key · Please run /login".into())),
+            "",
+            1,
+        );
+        assert_eq!(own.unwrap()["code"], "signed-out");
+        let own = failure(
+            "",
+            Some(Err("Error".into())),
+            "No conversation found with session ID: x",
+            1,
+        );
+        assert_eq!(own.unwrap()["code"], "session-missing");
+        // Without a closing line, stderr is all there is.
+        let missing = failure("", None, "No conversation found with session ID: x\n", 1).unwrap();
+        assert_eq!(missing["code"], "session-missing");
+        assert_eq!(
+            missing["message"],
+            "No conversation found with session ID: x"
+        );
     }
 }

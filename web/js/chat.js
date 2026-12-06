@@ -1042,8 +1042,9 @@
       listEl.appendChild(renderMessage(b.msg));
     }
     let shown = text;
+    // The friendly line comes first, with Claude Code's own message after it (audit ACT-B11).
     if (ev.code === 'signed-out') {
-      shown = 'Claude Code is signed out.';
+      shown = `Claude Code is signed out. ${text}`;
       ACT.app.checkClaude();
     } else if (ev.code === 'busy') shown = `Claude is busy or your plan's limit was reached. ${text}`;
     const err = { role: 'error', text: shown, retry: !!b, id: ACT.util.uuid(), at: Date.now() };
