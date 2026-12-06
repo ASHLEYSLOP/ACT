@@ -67,12 +67,15 @@ fn field<'v>(v: &'v Value, key: &str) -> &'v str {
 static FOUND: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 pub fn find_cli() -> Option<PathBuf> {
-    let mut found = lock(&FOUND);
-    if let Some(p) = found.as_ref().filter(|p| system::is_executable(p)) {
-        return Some(p.clone());
+    // Not locked while it looks: asking the shell can take seconds, and nothing else should wait on
+    // that lock meanwhile (review FR02).
+    let known = lock(&FOUND).clone();
+    if let Some(p) = known.filter(|p| system::is_executable(p)) {
+        return Some(p);
     }
-    *found = look_for_cli();
-    found.clone()
+    let hit = look_for_cli();
+    lock(&FOUND).clone_from(&hit);
+    hit
 }
 
 fn look_for_cli() -> Option<PathBuf> {
@@ -170,34 +173,51 @@ fn clean_env(cmd: &mut Command, extra: &[(&str, &str)]) {
 
 /// Runs a short CLI command and returns what it printed, giving up after `timeout`.
 fn run_quick(path: &Path, args: &[&str], timeout: Duration) -> String {
+    run_quick_in(&store::tutor_dir(), path, args, timeout)
+}
+
+fn run_quick_in(dir: &Path, path: &Path, args: &[&str], timeout: Duration) -> String {
     let mut cmd = Command::new(path);
     cmd.args(args)
-        .current_dir(store::tutor_dir())
+        .current_dir(dir)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     clean_env(&mut cmd, &[]);
-    let Ok(child) = SharedChild::spawn(&mut cmd) else {
+    let Ok(mut child) = cmd.spawn() else {
         return String::new();
     };
-    let child = Arc::new(child);
-    let watcher = child.clone();
-    thread::spawn(move || {
-        let t0 = Instant::now();
-        while t0.elapsed() < timeout {
-            if let Ok(Some(_)) = watcher.try_wait() {
-                return;
+    // Read on a thread: something a shell starts in the background (from ~/.zshrc, say) can keep the
+    // pipe open long after the command is gone, and a plain read would wait for it forever (review FR02).
+    let out = Arc::new(Mutex::new(Vec::new()));
+    let (done, read_all) = std::sync::mpsc::channel::<()>();
+    if let Some(mut stdout) = child.stdout.take() {
+        let out = out.clone();
+        thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            while let Ok(n @ 1..) = stdout.read(&mut buf) {
+                lock(&out).extend_from_slice(&buf[..n]);
             }
-            thread::sleep(Duration::from_millis(100));
-        }
-        let _ = watcher.kill();
-    });
-    let mut out = String::new();
-    if let Some(mut stdout) = child.take_stdout() {
-        let _ = stdout.read_to_string(&mut out);
+            drop(done);
+        });
     }
-    let _ = child.wait();
-    out
+    let deadline = Instant::now() + timeout;
+    let mut exited = false;
+    while Instant::now() < deadline {
+        if !matches!(child.try_wait(), Ok(None)) {
+            exited = true;
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    if !exited {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    // What's still in the pipe arrives at once; a pipe something else holds open is given up on.
+    let _ = read_all.recv_timeout(Duration::from_millis(500));
+    let out = lock(&out);
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 pub fn status() -> Value {
@@ -894,6 +914,33 @@ mod tests {
                 "Claude Code reported an error (error_during_execution).".into()
             ))
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_quick_command_never_waits_on_what_it_left_running() {
+        let dir = std::env::temp_dir();
+        let sh = Path::new("/bin/sh");
+        // Something left in the background holds the pipe open after the shell exits (review FR02).
+        let t0 = Instant::now();
+        let out = run_quick_in(
+            &dir,
+            sh,
+            &["-c", "(sleep 30 &); echo x"],
+            Duration::from_secs(10),
+        );
+        assert_eq!(out.trim(), "x");
+        assert!(t0.elapsed() < Duration::from_secs(3), "{:?}", t0.elapsed());
+        // A command that hangs is stopped at the timeout, and what it printed is kept.
+        let t0 = Instant::now();
+        let out = run_quick_in(
+            &dir,
+            sh,
+            &["-c", "echo y; sleep 30"],
+            Duration::from_secs(1),
+        );
+        assert_eq!(out.trim(), "y");
+        assert!(t0.elapsed() < Duration::from_secs(3), "{:?}", t0.elapsed());
     }
 
     #[test]
