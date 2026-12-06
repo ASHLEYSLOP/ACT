@@ -28,7 +28,10 @@ struct State {
     running: Option<Running>,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { run_id: 0, running: None });
+static STATE: Mutex<State> = Mutex::new(State {
+    run_id: 0,
+    running: None,
+});
 
 fn emit(id: u64, kind: &str, mut fields: Value) {
     fields["runId"] = json!(id);
@@ -36,14 +39,19 @@ fn emit(id: u64, kind: &str, mut fields: Value) {
 }
 
 pub fn clang_path() -> Option<PathBuf> {
-    ["/usr/bin/clang", "/Library/Developer/CommandLineTools/usr/bin/clang"]
-        .iter()
-        .map(PathBuf::from)
-        .find(|p| system::is_executable(p))
+    [
+        "/usr/bin/clang",
+        "/Library/Developer/CommandLineTools/usr/bin/clang",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .find(|p| system::is_executable(p))
 }
 
 pub fn tool_status() -> Value {
-    let Some(clang) = clang_path() else { return json!({ "clang": false }) };
+    let Some(clang) = clang_path() else {
+        return json!({ "clang": false });
+    };
     match Command::new(clang).arg("--version").output() {
         Ok(out) => {
             let s = String::from_utf8_lossy(&out.stdout);
@@ -55,7 +63,12 @@ pub fn tool_status() -> Value {
 
 // ---------- start / stop ----------
 
-pub fn start(track: &str, lang: &str, files: &Map<String, Value>, mode: &str) -> Result<u64, String> {
+pub fn start(
+    track: &str,
+    lang: &str,
+    files: &Map<String, Value>,
+    mode: &str,
+) -> Result<u64, String> {
     if lang != "c" && lang != "cpp" {
         return Err(format!("Running {lang} isn't available yet."));
     }
@@ -69,20 +82,33 @@ pub fn start(track: &str, lang: &str, files: &Map<String, Value>, mode: &str) ->
         s.run_id
     };
 
-    let safe_track: String = track.chars().filter(|c| c.is_alphanumeric() || *c == '-').collect();
+    let safe_track: String = track
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == '-')
+        .collect();
     let dir = store::builds_dir().join(safe_track);
     let src = dir.join("src");
     let _ = fs::remove_dir_all(&src);
     fs::create_dir_all(&src).map_err(|e| e.to_string())?;
     let mut sources = vec![];
     for (name, text) in files {
-        let clean = Path::new(name).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+        let clean = Path::new(name)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_string();
         if clean.is_empty() || clean.starts_with('.') {
             continue;
         }
         fs::write(src.join(&clean), text.as_str().unwrap_or("")).map_err(|e| e.to_string())?;
-        let ext = Path::new(&clean).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-        if (lang == "c" && ext == "c") || (lang == "cpp" && ["cpp", "cc", "cxx", "c"].contains(&ext.as_str())) {
+        let ext = Path::new(&clean)
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        if (lang == "c" && ext == "c")
+            || (lang == "cpp" && ["cpp", "cc", "cxx", "c"].contains(&ext.as_str()))
+        {
             sources.push(clean);
         }
     }
@@ -96,22 +122,47 @@ pub fn start(track: &str, lang: &str, files: &Map<String, Value>, mode: &str) ->
     Ok(id)
 }
 
-fn build(id: u64, clang: PathBuf, lang: String, dir: PathBuf, sources: Vec<String>, exe: PathBuf, then_run: bool) {
+fn build(
+    id: u64,
+    clang: PathBuf,
+    lang: String,
+    dir: PathBuf,
+    sources: Vec<String>,
+    exe: PathBuf,
+    then_run: bool,
+) {
     if sources.is_empty() {
         let what = if lang == "c" { ".c" } else { ".cpp" };
-        emit(id, "run.built", json!({ "ok": false, "output": format!("There's no {what} file to build."), "diagnostics": [], "seconds": 0 }));
+        emit(
+            id,
+            "run.built",
+            json!({ "ok": false, "output": format!("There's no {what} file to build."), "diagnostics": [], "seconds": 0 }),
+        );
         emit(id, "run.exit", json!({ "code": -1, "phase": "build" }));
         return;
     }
     let tool = if lang == "c" { "clang" } else { "clang++" };
-    emit(id, "run.phase", json!({ "phase": "build", "command": format!("{tool} {}", sources.join(" ")) }));
+    emit(
+        id,
+        "run.phase",
+        json!({ "phase": "build", "command": format!("{tool} {}", sources.join(" ")) }),
+    );
     let t0 = Instant::now();
     let mut args: Vec<String> = if lang == "c" {
         vec!["-x".into(), "c".into(), "-std=c17".into()]
     } else {
         vec!["-x".into(), "c++".into(), "-std=c++20".into()]
     };
-    for a in ["-Wall", "-Wextra", "-g", "-O0", "-fno-color-diagnostics", "-fsanitize=undefined", "-fno-omit-frame-pointer", "-o"] {
+    for a in [
+        "-Wall",
+        "-Wextra",
+        "-g",
+        "-O0",
+        "-fno-color-diagnostics",
+        "-fsanitize=undefined",
+        "-fno-omit-frame-pointer",
+        "-o",
+    ] {
         args.push(a.into());
     }
     args.push(exe.to_string_lossy().into_owned());
@@ -122,7 +173,11 @@ fn build(id: u64, clang: PathBuf, lang: String, dir: PathBuf, sources: Vec<Strin
     let out = match Command::new(&clang).args(&args).current_dir(&dir).output() {
         Ok(o) => o,
         Err(e) => {
-            emit(id, "run.built", json!({ "ok": false, "output": format!("Couldn't start the compiler: {e}"), "diagnostics": [], "seconds": 0 }));
+            emit(
+                id,
+                "run.built",
+                json!({ "ok": false, "output": format!("Couldn't start the compiler: {e}"), "diagnostics": [], "seconds": 0 }),
+            );
             emit(id, "run.exit", json!({ "code": -1, "phase": "build" }));
             return;
         }
@@ -130,9 +185,17 @@ fn build(id: u64, clang: PathBuf, lang: String, dir: PathBuf, sources: Vec<Strin
     let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&out.stderr));
     let ok = out.status.success();
-    emit(id, "run.built", json!({ "ok": ok, "output": text, "diagnostics": parse_diagnostics(&text), "seconds": t0.elapsed().as_secs_f64() }));
+    emit(
+        id,
+        "run.built",
+        json!({ "ok": ok, "output": text, "diagnostics": parse_diagnostics(&text), "seconds": t0.elapsed().as_secs_f64() }),
+    );
     if !ok {
-        emit(id, "run.exit", json!({ "code": out.status.code().unwrap_or(-1), "phase": "build" }));
+        emit(
+            id,
+            "run.exit",
+            json!({ "code": out.status.code().unwrap_or(-1), "phase": "build" }),
+        );
         return;
     }
     if !then_run {
@@ -148,7 +211,9 @@ fn build(id: u64, clang: PathBuf, lang: String, dir: PathBuf, sources: Vec<Strin
 /// clang's "file:line:col: error: message" lines.
 pub fn parse_diagnostics(text: &str) -> Vec<Value> {
     static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r"(?m)^(.+?):(\d+):(\d+): (fatal error|error|warning|note): (.*)$").unwrap());
+    let re = RE.get_or_init(|| {
+        Regex::new(r"(?m)^(.+?):(\d+):(\d+): (fatal error|error|warning|note): (.*)$").unwrap()
+    });
     re.captures_iter(text)
         .map(|c| {
             let file = Path::new(&c[1]).file_name().and_then(|n| n.to_str()).unwrap_or(&c[1]).to_string();
@@ -166,7 +231,12 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
         emit(id, "run.out", json!({ "text": msg }));
         emit(id, "run.exit", json!({ "code": -1, "phase": "run" }));
     };
-    let pair = match native_pty_system().openpty(PtySize { rows: 40, cols: 120, pixel_width: 0, pixel_height: 0 }) {
+    let pair = match native_pty_system().openpty(PtySize {
+        rows: 40,
+        cols: 120,
+        pixel_width: 0,
+        pixel_height: 0,
+    }) {
         Ok(p) => p,
         Err(_) => return fail("Couldn't open a terminal for the program.\n".into()),
     };
@@ -184,14 +254,19 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
         Err(e) => return fail(format!("Couldn't start the program: {e}\n")),
     };
     drop(pair.slave);
-    let (Ok(mut reader), Ok(writer)) = (pair.master.try_clone_reader(), pair.master.take_writer()) else {
+    let (Ok(mut reader), Ok(writer)) = (pair.master.try_clone_reader(), pair.master.take_writer())
+    else {
         let _ = child.kill();
         return fail("Couldn't connect to the program's terminal.\n".into());
     };
     let t0 = Instant::now();
     {
         let mut s = STATE.lock().unwrap();
-        s.running = Some(Running { id, killer: child.clone_killer(), writer });
+        s.running = Some(Running {
+            id,
+            killer: child.clone_killer(),
+            writer,
+        });
     }
     emit(id, "run.phase", json!({ "phase": "run" }));
 
@@ -205,9 +280,17 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
                     total += n;
-                    emit(id, "run.out", json!({ "text": String::from_utf8_lossy(&buf[..n]) }));
+                    emit(
+                        id,
+                        "run.out",
+                        json!({ "text": String::from_utf8_lossy(&buf[..n]) }),
+                    );
                     if total > OUTPUT_LIMIT {
-                        emit(id, "run.out", json!({ "text": "\n[ACT stopped the program: it printed more than 2 MB.]\n" }));
+                        emit(
+                            id,
+                            "run.out",
+                            json!({ "text": "\n[ACT stopped the program: it printed more than 2 MB.]\n" }),
+                        );
                         stop();
                         break;
                     }
@@ -227,7 +310,11 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
         match status {
             Ok(st) => match st.signal() {
                 Some(name) => {
-                    let num: i32 = name.rsplit(':').next().and_then(|n| n.trim().parse().ok()).unwrap_or(0);
+                    let num: i32 = name
+                        .rsplit(':')
+                        .next()
+                        .and_then(|n| n.trim().parse().ok())
+                        .unwrap_or(0);
                     info["code"] = json!(128 + num);
                     info["signal"] = json!(signal_name(num, name));
                 }

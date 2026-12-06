@@ -26,6 +26,7 @@ the body in place, the way the games swap poses.
 Writes atlas.png (one row per expression, one column per frame, all cells the same size),
 atlas.json (cell size, anchor, frame lists) and avatar.png (a face crop at the sheet's own size).
 """
+
 import json, sys
 from collections import Counter
 from pathlib import Path
@@ -104,8 +105,10 @@ def same_pixels(a, b, ox, oy):
     x0, y0 = min(0, ox), min(0, oy)
     x1, y1 = max(a.width, ox + b.width), max(a.height, oy + b.height)
     size = (x1 - x0, y1 - y0)
-    A = Image.new("RGBA", size, (0, 0, 0, 0)); A.paste(a, (-x0, -y0))
-    B = Image.new("RGBA", size, (0, 0, 0, 0)); B.paste(b, (ox - x0, oy - y0))
+    A = Image.new("RGBA", size, (0, 0, 0, 0))
+    A.paste(a, (-x0, -y0))
+    B = Image.new("RGBA", size, (0, 0, 0, 0))
+    B.paste(b, (ox - x0, oy - y0))
     d = ImageChops.difference(A, B).split()
     differs = ImageChops.lighter(ImageChops.lighter(d[0], d[1]), ImageChops.lighter(d[2], d[3]))
     equal = differs.point(lambda v: 0 if v else 255)
@@ -130,7 +133,7 @@ for e in cfg["emotions"]:
     boxes = [c[0] for c in found]
     frames = [cut(*c) for c in found]
     emotions.append({"cfg": e, "boxes": boxes, "frames": frames})
-    print(f"{e['name']:<11} {len(frames)} frames  " + " ".join(f"{c[2]-c[0]}x{c[3]-c[1]}" for c in boxes))
+    print(f"{e['name']:<11} {len(frames)} frames  " + " ".join(f"{c[2] - c[0]}x{c[3] - c[1]}" for c in boxes))
 
 
 def bottom_center_guess(a_box, b_box):
@@ -213,8 +216,13 @@ meta = {
 for ei, em in enumerate(emotions):
     e = em["cfg"]
     n = len(em["frames"])
-    entry = {"row": ei, "frames": n, "label": e.get("label", e["name"]),
-             "idle": e.get("idle", [0]), "talk": e.get("talk", e.get("idle", [0]))}
+    entry = {
+        "row": ei,
+        "frames": n,
+        "label": e.get("label", e["name"]),
+        "idle": e.get("idle", [0]),
+        "talk": e.get("talk", e.get("idle", [0])),
+    }
     if e.get("intro"):
         entry["intro"] = e["intro"]
     bad = [i for i in entry["idle"] + entry["talk"] + entry.get("intro", []) if i >= n]

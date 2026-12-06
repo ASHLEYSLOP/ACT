@@ -4,11 +4,20 @@
 (async function () {
   const log = (t) => window.ACT_DEBUG && ACT_DEBUG('TEST ' + t);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const until = async (fn, ms) => { const t0 = Date.now(); while (Date.now() - t0 < (ms || 60000)) { try { if (fn()) return true; } catch (e) {} await wait(100); } return false; };
+  const until = async (fn, ms) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < (ms || 60000)) {
+      try {
+        if (fn()) return true;
+      } catch (e) {}
+      await wait(100);
+    }
+    return false;
+  };
 
   const REPLY = [
     '<act:emote name="cheerful"/>',
-    'Hey there! Welcome to your very first lesson. I\'m Maya, and I\'ll be cheering you on the whole way!',
+    "Hey there! Welcome to your very first lesson. I'm Maya, and I'll be cheering you on the whole way!",
     '',
     '<act:emote name="thinking"/>Let\'s start small. Here\'s the classic first program: <act:emote name="delighted"/>it just says hello.',
     '',
@@ -24,7 +33,7 @@
     '<act:highlight file="main.c" lines="4" note="This line prints the text"/>',
     'See line 4? <act:sfx name="realization"/>That\'s the part that talks!',
     '',
-    '- Press **Run** when you\'re ready.',
+    "- Press **Run** when you're ready.",
     '- Then tell me what you see.',
   ].join('\n');
 
@@ -44,7 +53,10 @@
   };
   let blips = 0;
   const realBlip = ACT.sound.blip;
-  ACT.sound.blip = (v) => { blips++; return realBlip(v); };
+  ACT.sound.blip = (v) => {
+    blips++;
+    return realBlip(v);
+  };
 
   await until(() => document.querySelector('.hm-course[data-track="c"]'));
   document.querySelector('.hm-course[data-track="c"]').click();
@@ -84,9 +96,13 @@
   log('paragraphs: ' + [...bubble().querySelectorAll('p')].map((p) => JSON.stringify(p.innerText)).join(' / '));
   window.ACT_TEST_STAGE = 'replied';
   await wait(3000);
-  ACT.scene.chatter('[cheerful] Did you know the Steel Samurai has a different theme song for every villain? [delighted] I can hum all of them. Want to hear? [pout] ...No? Okay.');
+  ACT.scene.chatter(
+    '[cheerful] Did you know the Steel Samurai has a different theme song for every villain? [delighted] I can hum all of them. Want to hear? [pout] ...No? Okay.',
+  );
   await wait(2500);
-  log('chatter box: ' + JSON.stringify(document.querySelector('.vn-text').innerText) + ' visible=' + ACT.scene.chattering);
+  log(
+    'chatter box: ' + JSON.stringify(document.querySelector('.vn-text').innerText) + ' visible=' + ACT.scene.chattering,
+  );
   window.ACT_TEST_STAGE = 'chatter';
   await wait(6000);
   log('chatter later: ' + JSON.stringify(document.querySelector('.vn-text').innerText));

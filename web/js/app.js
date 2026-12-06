@@ -16,19 +16,24 @@
   let monaco = null;
   const APP_NAME = "Ashley's Code Tutor";
   let settings = {
-    model: 'opus', effort: 'medium', resolved: {}, fontSize: 12, lastTrack: null, lessonsCollapsed: false,
-    skill: 'beginner',   // picked on the course screen: how the tutor talks to you (prompts.js SKILLS)
+    model: 'opus',
+    effort: 'medium',
+    resolved: {},
+    fontSize: 12,
+    lastTrack: null,
+    lessonsCollapsed: false,
+    skill: 'beginner', // picked on the course screen: how the tutor talks to you (prompts.js SKILLS)
     user: { name: '', avatar: null },
     editor: { minimap: true, wordWrap: false },
-    terminal: { buildSteps: false },   // also show the compiler command, build time and exit code
+    terminal: { buildSteps: false }, // also show the compiler command, build time and exit code
     sound: { enabled: true, volume: 0.7, blips: true },
     scene: { speed: 'normal', autoAdvance: true },
-    appearance: { colors: 'vscode', icon: null },   // icon null = the one ACT ships with
-    characterInstructions: {},   // Special Instructions last typed for each tutor ('none' = the plain tutor)
+    appearance: { colors: 'vscode', icon: null }, // icon null = the one ACT ships with
+    characterInstructions: {}, // Special Instructions last typed for each tutor ('none' = the plain tutor)
   };
   let trackId = null;
-  let state = null;         // tracks/<id>/state.json
-  let lessons = [];         // roadmap + added lessons, numbered
+  let state = null; // tracks/<id>/state.json
+  let lessons = []; // roadmap + added lessons, numbered
   let lessonId = null;
   let saveTimer = null;
   let claude = { found: null };
@@ -52,11 +57,18 @@
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme());
 
     window.require.config({ paths: { vs: 'vendor/monaco/vs' } });
-    window.MonacoEnvironment = { getWorkerUrl: () => 'data:text/javascript;charset=utf-8,' + encodeURIComponent('self.onmessage=function(){}') };
+    window.MonacoEnvironment = {
+      getWorkerUrl: () => 'data:text/javascript;charset=utf-8,' + encodeURIComponent('self.onmessage=function(){}'),
+    };
     window.require(['vs/editor/editor.main'], (m) => {
       monaco = m;
       ACT.languages.register(monaco);
-      ACT.editor.init(monaco, $('#editor'), $('#tabs'), { theme: ACT.themes.editorTheme(monaco), fontSize: settings.fontSize, minimap: settings.editor.minimap, wordWrap: settings.editor.wordWrap });
+      ACT.editor.init(monaco, $('#editor'), $('#tabs'), {
+        theme: ACT.themes.editorTheme(monaco),
+        fontSize: settings.fontSize,
+        minimap: settings.editor.minimap,
+        wordWrap: settings.editor.wordWrap,
+      });
       ACT.output.init($('#output'));
       ACT.output.configure({ buildSteps: settings.terminal.buildSteps });
       ACT.chat.init(monaco, $('#chat'));
@@ -67,12 +79,14 @@
     });
   }
 
-  function themeName() { return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'act-dark' : 'act-light'; }
+  function themeName() {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'act-dark' : 'act-light';
+  }
   // Light or dark follows the Mac; the colors are the theme picked in Preferences (themes.js).
   function applyTheme(colors) {
     document.documentElement.dataset.theme = themeName() === 'act-dark' ? 'dark' : 'light';
     ACT.themes.apply(colors || settings.appearance.colors);
-    if (monaco) ACT.editor.setTheme(ACT.themes.editorTheme(monaco));   // once the editor has loaded
+    if (monaco) ACT.editor.setTheme(ACT.themes.editorTheme(monaco)); // once the editor has loaded
   }
 
   async function saveSettings(patch) {
@@ -82,10 +96,19 @@
   }
 
   function wire() {
-    ACT.editor.on('change', () => { scheduleSave(); });
+    ACT.editor.on('change', () => {
+      scheduleSave();
+    });
     ACT.editor.on('cursor', renderStatus);
-    ACT.editor.on('tabs', () => { setTitle(); renderStatus(); if (state) state.openFile[lessonId] = ACT.editor.active; });
-    ACT.output.onState((counts) => { problems = counts; renderStatus(); });
+    ACT.editor.on('tabs', () => {
+      setTitle();
+      renderStatus();
+      if (state) state.openFile[lessonId] = ACT.editor.active;
+    });
+    ACT.output.onState((counts) => {
+      problems = counts;
+      renderStatus();
+    });
 
     $('#home-btn').addEventListener('click', showHome);
     $('#char-btn').addEventListener('click', () => trackId && showSelect(trackId));
@@ -97,42 +120,73 @@
 
     ACT.native.on('menu', (ev) => menu(ev.action));
     setupSplitters();
-    document.addEventListener('mousedown', (e) => { if (!e.target.closest('.popup')) closePopup(); });
+    document.addEventListener('mousedown', (e) => {
+      if (!e.target.closest('.popup')) closePopup();
+    });
   }
 
   function menu(action) {
     switch (action) {
-      case 'home': return showHome();
-      case 'run': return run('run');
-      case 'build': return run('build');
-      case 'stop': return stop();
-      case 'save': if (character()) ACT.sound.play('saveblip', { volume: 0.5 }); return saveNow();
-      case 'new-file': return newFile();
-      case 'reset-lesson': return resetLesson();
-      case 'reveal': return trackId && ACT.native.call('store.reveal', { path: `tracks/${trackId}/lessons/${lessonId}` });
-      case 'ask': return askAboutSelection();
-      case 'clear-highlights': return ACT.editor.clearHighlights();
-      case 'palette': return ACT.editor.command('editor.action.quickCommand');
-      case 'toggle-lessons': return toggleRail();
-      case 'zoom-in': return zoom(1);
-      case 'zoom-out': return zoom(-1);
-      case 'zoom-reset': return zoom(0);
-      case 'settings': return ACT.prefs.show();
-      case 'about': return ACT.about.show();
-      case 'character': return trackId ? showSelect(trackId) : null;
-      case 'word-wrap': return toggleWrap();
-      case 'minimap': return toggleMinimap();
-      default: return null;
+      case 'home':
+        return showHome();
+      case 'run':
+        return run('run');
+      case 'build':
+        return run('build');
+      case 'stop':
+        return stop();
+      case 'save':
+        if (character()) ACT.sound.play('saveblip', { volume: 0.5 });
+        return saveNow();
+      case 'new-file':
+        return newFile();
+      case 'reset-lesson':
+        return resetLesson();
+      case 'reveal':
+        return trackId && ACT.native.call('store.reveal', { path: `tracks/${trackId}/lessons/${lessonId}` });
+      case 'ask':
+        return askAboutSelection();
+      case 'clear-highlights':
+        return ACT.editor.clearHighlights();
+      case 'palette':
+        return ACT.editor.command('editor.action.quickCommand');
+      case 'toggle-lessons':
+        return toggleRail();
+      case 'zoom-in':
+        return zoom(1);
+      case 'zoom-out':
+        return zoom(-1);
+      case 'zoom-reset':
+        return zoom(0);
+      case 'settings':
+        return ACT.prefs.show();
+      case 'about':
+        return ACT.about.show();
+      case 'character':
+        return trackId ? showSelect(trackId) : null;
+      case 'word-wrap':
+        return toggleWrap();
+      case 'minimap':
+        return toggleMinimap();
+      default:
+        return null;
     }
   }
 
-  function toggleWrap() { return applyPreferences({ editor: { wordWrap: !settings.editor.wordWrap } }); }
-  function toggleMinimap() { return applyPreferences({ editor: { minimap: !settings.editor.minimap } }); }
+  function toggleWrap() {
+    return applyPreferences({ editor: { wordWrap: !settings.editor.wordWrap } });
+  }
+  function toggleMinimap() {
+    return applyPreferences({ editor: { minimap: !settings.editor.minimap } });
+  }
 
   // Saves Preferences and applies them right away.
   async function applyPreferences(d) {
     for (const k of GROUPS) if (d[k]) settings[k] = Object.assign({}, settings[k], d[k]);
-    if (d.fontSize) { settings.fontSize = d.fontSize; ACT.editor.setFontSize(d.fontSize); }
+    if (d.fontSize) {
+      settings.fontSize = d.fontSize;
+      ACT.editor.setFontSize(d.fontSize);
+    }
     ACT.editor.setOptions({ minimap: settings.editor.minimap, wordWrap: settings.editor.wordWrap });
     ACT.output.configure({ buildSteps: settings.terminal.buildSteps });
     ACT.sound.configure(settings.sound);
@@ -158,9 +212,13 @@
 
   function renderClaudeBanner() {
     if (claude.found === false) {
-      ACT.chat.banner('Claude Code isn\'t installed, so the tutor can\'t reply. Install it from <b>claude.com/code</b>, then restart ACT.');
+      ACT.chat.banner(
+        "Claude Code isn't installed, so the tutor can't reply. Install it from <b>claude.com/code</b>, then restart ACT.",
+      );
     } else if (claude.signedIn === false) {
-      ACT.chat.banner('The tutor uses your Claude plan through Claude Code, which is signed out. <button id="signin-btn">Sign in to Claude</button>');
+      ACT.chat.banner(
+        'The tutor uses your Claude plan through Claude Code, which is signed out. <button id="signin-btn">Sign in to Claude</button>',
+      );
       const b = document.getElementById('signin-btn');
       if (b) b.addEventListener('click', signIn);
     } else ACT.chat.banner('');
@@ -198,13 +256,21 @@
       const t = ACT.ROADMAPS[id];
       const st = await ACT.store.readJSON(`tracks/${id}/state.json`, null);
       courses.push({
-        id, name: t.name, blurb: t.blurb, needs: t.needs, icon: TRACKS[id].icon, color: TRACKS[id].color,
-        started: !!st, done: st && st.done ? Object.keys(st.done).length : 0,
+        id,
+        name: t.name,
+        blurb: t.blurb,
+        needs: t.needs,
+        icon: TRACKS[id].icon,
+        color: TRACKS[id].color,
+        started: !!st,
+        done: st && st.done ? Object.keys(st.done).length : 0,
         total: t.lessons.length + (st && st.added ? st.added.length : 0),
       });
     }
     ACT.home.show({
-      courses, skill: settings.skill, startOn: settings.lastTrack,
+      courses,
+      skill: settings.skill,
+      startOn: settings.lastTrack,
       onPick: showSelect,
       onSkill: (skill) => saveSettings({ skill }),
     });
@@ -223,13 +289,21 @@
         base.splice(j, 0, item);
       } else base.push(item);
     }
-    base.forEach((l, i) => { l.number = i + 1; });
+    base.forEach((l, i) => {
+      l.number = i + 1;
+    });
     lessons = base;
   }
 
   async function openTrack(id, choice) {
     trackId = id;
-    state = await ACT.store.readJSON(`tracks/${id}/state.json`, null) || { current: null, started: {}, done: {}, added: [], openFile: {} };
+    state = (await ACT.store.readJSON(`tracks/${id}/state.json`, null)) || {
+      current: null,
+      started: {},
+      done: {},
+      added: [],
+      openFile: {},
+    };
     if (choice) state.character = choice;
     state.started = state.started || {};
     state.done = state.done || {};
@@ -243,7 +317,9 @@
     ACT.output.reset();
     ACT.output.setConsole(TRACKS[id].console);
     $('#run-btn').disabled = !TRACKS[id].runnable;
-    $('#run-btn').title = TRACKS[id].runnable ? 'Run (⌘R)' : `Running ${CONSOLE_NAMES[TRACKS[id].console]} code arrives in a later version of ACT`;
+    $('#run-btn').title = TRACKS[id].runnable
+      ? 'Run (⌘R)'
+      : `Running ${CONSOLE_NAMES[TRACKS[id].console]} code arrives in a later version of ACT`;
     const c = character();
     ACT.scene.setCharacter(c);
     ACT.output.setScene(c);
@@ -251,7 +327,16 @@
     if (c) {
       // Give the scene room, unless you've already sized the panes yourself.
       if (!savedLayout().top) $('#workspace').style.setProperty('--out-h', '50%');
-      ACT.sound.preload(['blipfemale', 'blipmale', 'typwriter', 'realization', 'shock', 'happyping', 'evidenceshoop', 'pageturn']);
+      ACT.sound.preload([
+        'blipfemale',
+        'blipmale',
+        'typwriter',
+        'realization',
+        'shock',
+        'happyping',
+        'evidenceshoop',
+        'pageturn',
+      ]);
       ACT.sound.play('scenechange', { volume: 0.6 });
     }
     const chat = await ACT.store.readJSON(`tracks/${id}/chat.json`, []);
@@ -264,8 +349,12 @@
     await switchLesson(target, { opening: true });
   }
 
-  function lessonById(id) { return lessons.find((l) => l.id === id); }
-  function currentLesson() { return lessonById(lessonId); }
+  function lessonById(id) {
+    return lessons.find((l) => l.id === id);
+  }
+  function currentLesson() {
+    return lessonById(lessonId);
+  }
 
   async function loadLessonFiles(id) {
     const dir = `tracks/${trackId}/lessons/${id}`;
@@ -307,8 +396,10 @@
     if (opts.fromTutor) return;
     const label = `Lesson ${lesson.number}: ${lesson.title}`;
     if (firstTime && claude.found !== false) {
-      ACT.chat.send(`The learner just opened lesson ${lesson.number} "${lesson.title}" (${lesson.id}) for the first time. Start teaching it.`,
-        { appMessage: true, note: `Started ${label}` });
+      ACT.chat.send(
+        `The learner just opened lesson ${lesson.number} "${lesson.title}" (${lesson.id}) for the first time. Start teaching it.`,
+        { appMessage: true, note: `Started ${label}` },
+      );
     } else if (!opts.opening) {
       ACT.chat.note(`Switched to ${label}`);
     }
@@ -325,7 +416,10 @@
 
   async function addLesson(a) {
     const id = `${trackId}-x${Date.now().toString(36)}`;
-    const goals = String(a.goals || '').split(';').map((g) => g.trim()).filter(Boolean);
+    const goals = String(a.goals || '')
+      .split(';')
+      .map((g) => g.trim())
+      .filter(Boolean);
     state.added.push({ id, title: a.title || 'Extra lesson', goals, after: a.after || lessonId });
     computeLessons();
     await saveState();
@@ -335,13 +429,20 @@
 
   function renderRail() {
     const rail = $('#lessons');
-    rail.innerHTML = lessons.map((l) => {
-      const cls = [l.id === lessonId ? 'current' : '', state.done[l.id] ? 'done' : '', state.started[l.id] ? 'started' : '', l.added ? 'added' : ''].join(' ');
-      return `<div class="ltab ${cls}" data-id="${esc(l.id)}" title="${esc((l.goals || []).join('\n'))}">
+    rail.innerHTML = lessons
+      .map((l) => {
+        const cls = [
+          l.id === lessonId ? 'current' : '',
+          state.done[l.id] ? 'done' : '',
+          state.started[l.id] ? 'started' : '',
+          l.added ? 'added' : '',
+        ].join(' ');
+        return `<div class="ltab ${cls}" data-id="${esc(l.id)}" title="${esc((l.goals || []).join('\n'))}">
         <div class="lnum">${state.done[l.id] ? '✓' : l.number}</div>
         <div class="ltext"><div class="lkicker">${l.added ? 'Detour' : 'Lesson ' + l.number}</div><div class="ltitle">${esc(l.title)}</div></div>
       </div>`;
-    }).join('');
+      })
+      .join('');
     rail.querySelectorAll('.ltab').forEach((t) => t.addEventListener('click', () => switchLesson(t.dataset.id)));
     const cur = rail.querySelector('.ltab.current');
     if (cur) cur.scrollIntoView({ block: 'nearest' });
@@ -381,18 +482,33 @@
     if (!trackId) return;
     const id = trackId;
     clearTimeout(chatTimer);
-    chatTimer = setTimeout(() => ACT.store.writeJSON(`tracks/${id}/chat.json`, messages.filter((m) => m.role !== 'error')), 300);
+    chatTimer = setTimeout(
+      () =>
+        ACT.store.writeJSON(
+          `tracks/${id}/chat.json`,
+          messages.filter((m) => m.role !== 'error'),
+        ),
+      300,
+    );
   }
 
-  function validName(n) { return /^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,60}$/.test(n) && !n.includes('..'); }
+  function validName(n) {
+    return /^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,60}$/.test(n) && !n.includes('..');
+  }
 
   async function newFile() {
     if (!trackId) return;
     const ext = TRACKS[trackId].file.split('.').pop();
     const name = await ACT.ui.prompt(`New file name (for example helpers.${ext === 'c' ? 'h' : ext}):`);
     if (!name) return;
-    if (!validName(name)) { await ACT.ui.alert('Use letters, numbers, dots, dashes and underscores only.'); return; }
-    if (!ACT.editor.createFile(name, '')) { await ACT.ui.alert(`${name} already exists.`); return; }
+    if (!validName(name)) {
+      await ACT.ui.alert('Use letters, numbers, dots, dashes and underscores only.');
+      return;
+    }
+    if (!ACT.editor.createFile(name, '')) {
+      await ACT.ui.alert(`${name} already exists.`);
+      return;
+    }
     await saveNow();
   }
 
@@ -404,7 +520,13 @@
 
   async function resetLesson() {
     if (!trackId) return;
-    if (!(await ACT.ui.confirm('Delete all of this lesson\'s files (they go to the Trash) and start it over with the tutor?', { ok: 'Reset Lesson', danger: true }))) return;
+    if (
+      !(await ACT.ui.confirm(
+        "Delete all of this lesson's files (they go to the Trash) and start it over with the tutor?",
+        { ok: 'Reset Lesson', danger: true },
+      ))
+    )
+      return;
     for (const n of ACT.editor.files) await ACT.store.remove(`tracks/${trackId}/lessons/${lessonId}/${n}`);
     delete state.started[lessonId];
     delete state.done[lessonId];
@@ -438,14 +560,21 @@
     await saveNow();
     ACT.output.begin(mode);
     try {
-      const id = await ACT.native.call('run.start', { track: trackId, lang: TRACKS[trackId].lang, files: ACT.editor.getFiles(), mode });
+      const id = await ACT.native.call('run.start', {
+        track: trackId,
+        lang: TRACKS[trackId].lang,
+        files: ACT.editor.getFiles(),
+        mode,
+      });
       ACT.output.setRunId(id);
     } catch (e) {
       ACT.output.failStart(e.message || String(e));
     }
   }
 
-  function stop() { ACT.native.call('run.stop'); }
+  function stop() {
+    ACT.native.call('run.stop');
+  }
 
   function setRunning(on) {
     runningNow = on;
@@ -456,8 +585,12 @@
 
   // ---------- tutor helpers ----------
 
-  function trackState() { return state; }
-  function currentLessonId() { return lessonId; }
+  function trackState() {
+    return state;
+  }
+  function currentLessonId() {
+    return lessonId;
+  }
 
   // The tutor character for the open track (null for the plain tutor).
   function character() {
@@ -485,8 +618,11 @@
 
   function systemPrompt() {
     const extra = specialInstructions();
-    const persona = character() ? ACT.characters.rolePrompt(character(), extra)
-      : extra ? `# Special instructions from the learner\nFollow these as long as things stay PG and the lesson comes first:\n${extra}` : '';
+    const persona = character()
+      ? ACT.characters.rolePrompt(character(), extra)
+      : extra
+        ? `# Special instructions from the learner\nFollow these as long as things stay PG and the lesson comes first:\n${extra}`
+        : '';
     return ACT.prompts.system(trackId, ACT.ROADMAPS[trackId], lessons, persona, settings.skill);
   }
 
@@ -503,16 +639,31 @@
     const lesson = currentLesson();
     const status = state.done[lesson.id] ? 'finished earlier' : 'in progress';
     return ACT.prompts.context({
-      track: ACT.ROADMAPS[trackId], trackId, lessons, lesson, index: lessons.indexOf(lesson), total: lessons.length, status,
-      files: ACT.editor.getFiles(), activeFile: ACT.editor.active, cursor: ACT.editor.cursor(), selection: ACT.editor.selection(),
-      runSummary: ACT.output.summary(), done: Object.keys(state.done), learnerName: (settings.user && settings.user.name) || '',
+      track: ACT.ROADMAPS[trackId],
+      trackId,
+      lessons,
+      lesson,
+      index: lessons.indexOf(lesson),
+      total: lessons.length,
+      status,
+      files: ACT.editor.getFiles(),
+      activeFile: ACT.editor.active,
+      cursor: ACT.editor.cursor(),
+      selection: ACT.editor.selection(),
+      runSummary: ACT.output.summary(),
+      done: Object.keys(state.done),
+      learnerName: (settings.user && settings.user.name) || '',
     });
   }
 
   function askAboutSelection() {
     if (!trackId) return;
     const sel = ACT.editor.selection();
-    ACT.chat.prefill(sel ? `About ${sel.file} line${sel.startLine === sel.endLine ? ' ' + sel.startLine : `s ${sel.startLine}–${sel.endLine}`}: ` : '');
+    ACT.chat.prefill(
+      sel
+        ? `About ${sel.file} line${sel.startLine === sel.endLine ? ' ' + sel.startLine : `s ${sel.startLine}–${sel.endLine}`}: `
+        : '',
+    );
   }
 
   function askAboutProblem() {
@@ -553,18 +704,29 @@
     const r = anchor.getBoundingClientRect();
     popup.style.top = `${r.bottom + 4}px`;
     popup.style.left = `${Math.max(8, r.right - popup.offsetWidth)}px`;
-    popup.querySelectorAll('.pitem').forEach((p) => p.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      const it = items[+p.dataset.i];
-      closePopup();
-      it.run();
-    }));
+    popup.querySelectorAll('.pitem').forEach((p) =>
+      p.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        const it = items[+p.dataset.i];
+        closePopup();
+        it.run();
+      }),
+    );
   }
-  function closePopup() { if (popup) { popup.remove(); popup = null; } }
+  function closePopup() {
+    if (popup) {
+      popup.remove();
+      popup = null;
+    }
+  }
 
   // Pane sizes you dragged: { right: width in pixels, top: height in percent }.
   function savedLayout() {
-    try { return JSON.parse(localStorage.getItem('act.layout') || '{}'); } catch (e) { return {}; }
+    try {
+      return JSON.parse(localStorage.getItem('act.layout') || '{}');
+    } catch (e) {
+      return {};
+    }
   }
 
   function setupSplitters() {
@@ -572,7 +734,14 @@
     const saved = savedLayout();
     if (saved.right) ws.style.setProperty('--right-w', saved.right + 'px');
     if (saved.top) ws.style.setProperty('--out-h', saved.top + '%');
-    const save = (k, v) => { try { saved[k] = v; localStorage.setItem('act.layout', JSON.stringify(saved)); } catch (e) { /* ignore */ } };
+    const save = (k, v) => {
+      try {
+        saved[k] = v;
+        localStorage.setItem('act.layout', JSON.stringify(saved));
+      } catch (e) {
+        /* ignore */
+      }
+    };
 
     $('#split-v').addEventListener('mousedown', (e) => {
       e.preventDefault();
@@ -583,7 +752,12 @@
         ws.style.setProperty('--right-w', w + 'px');
         save('right', w);
       };
-      const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); document.body.classList.remove('dragging-v'); ACT.editor.layout(); };
+      const up = () => {
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        document.body.classList.remove('dragging-v');
+        ACT.editor.layout();
+      };
       document.addEventListener('mousemove', move);
       document.addEventListener('mouseup', up);
     });
@@ -597,21 +771,49 @@
         save('top', pct);
         ACT.output.fitScene();
       };
-      const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); document.body.classList.remove('dragging-h'); };
+      const up = () => {
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        document.body.classList.remove('dragging-h');
+      };
       document.addEventListener('mousemove', move);
       document.addEventListener('mouseup', up);
     });
   }
 
   ACT.app = {
-    saveSettings, run, stop, setRunning, switchLesson, completeLesson, addLesson, lessonById,
-    currentLessonId, trackState, saveState, saveChat, systemPrompt, buildContext, applyCode, fileIsEmpty,
-    askAboutSelection, askAboutProblem, newFile, deleteFile, checkClaude, popupMenu,
-    showHome, character, personaKey, applyPreferences, toggleWrap, toggleMinimap,
+    saveSettings,
+    run,
+    stop,
+    setRunning,
+    switchLesson,
+    completeLesson,
+    addLesson,
+    lessonById,
+    currentLessonId,
+    trackState,
+    saveState,
+    saveChat,
+    systemPrompt,
+    buildContext,
+    applyCode,
+    fileIsEmpty,
+    askAboutSelection,
+    askAboutProblem,
+    newFile,
+    deleteFile,
+    checkClaude,
+    popupMenu,
+    showHome,
+    character,
+    personaKey,
+    applyPreferences,
+    toggleWrap,
+    toggleMinimap,
     previewColors: applyTheme,
     settings: () => settings,
-    flush: saveNow,   // called before quitting
+    flush: saveNow, // called before quitting
   };
 
   document.addEventListener('DOMContentLoaded', start);
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));

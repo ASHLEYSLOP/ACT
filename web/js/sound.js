@@ -19,7 +19,10 @@
     loading[name] = fetch(`sfx/${name}.wav`)
       .then((r) => r.arrayBuffer())
       .then((data) => new Promise((ok, bad) => c.decodeAudioData(data, ok, bad)))
-      .then((buf) => { buffers[name] = buf; return buf; })
+      .then((buf) => {
+        buffers[name] = buf;
+        return buf;
+      })
       .catch(() => null);
     return loading[name];
   }
@@ -37,7 +40,8 @@
       src.connect(gain).connect(c.destination);
       src.start();
     };
-    if (buffers[name]) go(buffers[name]); else load(name).then(go);
+    if (buffers[name]) go(buffers[name]);
+    else load(name).then(go);
   }
 
   // One dialogue blip, for the speaker's voice ("female" or "male").
@@ -46,12 +50,16 @@
     play(voice === 'male' ? 'blipmale' : 'blipfemale', { volume: 0.55 });
   }
 
-  function configure(s) { settings = Object.assign(settings, s || {}); }
+  function configure(s) {
+    settings = Object.assign(settings, s || {});
+  }
 
-  function preload(names) { names.forEach(load); }
+  function preload(names) {
+    names.forEach(load);
+  }
 
   // Browsers start audio only after the first click or key press.
   ['mousedown', 'keydown'].forEach((t) => document.addEventListener(t, () => context(), { once: true, capture: true }));
 
   ACT.sound = { play, blip, configure, preload };
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));

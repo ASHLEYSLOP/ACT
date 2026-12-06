@@ -6,7 +6,7 @@
   async function show() {
     root = document.getElementById('about');
     const full = await ACT.native.call('app.version').catch(() => '');
-    const short = String(full).replace(/\.0$/, '');   // "0.7.0" -> "0.7"
+    const short = String(full).replace(/\.0$/, ''); // "0.7.0" -> "0.7"
     root.innerHTML = `
       <div class="ab-card" role="dialog" aria-label="About Ashley's Code Tutor">
         <div class="ab-icon"></div>
@@ -24,9 +24,13 @@
         <button class="ab-ok">OK</button>
       </div>`;
     // The icon you picked in Preferences (or the one ACT ships with).
-    root.querySelector('.ab-icon').appendChild(ACT.appIcon.picture(ACT.appIcon.find(ACT.app.settings().appearance.icon)));
+    root
+      .querySelector('.ab-icon')
+      .appendChild(ACT.appIcon.picture(ACT.appIcon.find(ACT.app.settings().appearance.icon)));
     root.querySelector('.ab-ok').addEventListener('click', hide);
-    root.onmousedown = (e) => { if (e.target === root) hide(); };
+    root.onmousedown = (e) => {
+      if (e.target === root) hide();
+    };
     root.hidden = false;
     document.addEventListener('keydown', onKey, true);
     root.querySelector('.ab-ok').focus();
@@ -39,8 +43,11 @@
   }
 
   function onKey(e) {
-    if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); hide(); }
+    if (e.key === 'Escape' || e.key === 'Enter') {
+      e.preventDefault();
+      hide();
+    }
   }
 
   ACT.about = { show, hide };
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));

@@ -4,11 +4,21 @@
   const esc = (s) => ACT.util.escapeHTML(s);
   let root = null;
   let draft = null;
-  let saved = null;          // what to put back if Preferences closes without saving
+  let saved = null; // what to put back if Preferences closes without saving
 
   // The sliders' stops.
-  const VOLUMES = [[0, '0'], [0.25, '25'], [0.5, '50'], [0.7, '70'], [1, '100']];
-  const SPEEDS = [['normal', 'Natural'], ['fast', 'Fast'], ['instant', 'Instant']];
+  const VOLUMES = [
+    [0, '0'],
+    [0.25, '25'],
+    [0.5, '50'],
+    [0.7, '70'],
+    [1, '100'],
+  ];
+  const SPEEDS = [
+    ['normal', 'Natural'],
+    ['fast', 'Fast'],
+    ['instant', 'Instant'],
+  ];
   const nearest = (v) => VOLUMES.reduce((b, x, i) => (Math.abs(x[0] - v) < Math.abs(VOLUMES[b][0] - v) ? i : b), 0);
 
   function show() {
@@ -24,12 +34,19 @@
       fontSize: s.fontSize,
       appearance: Object.assign({}, s.appearance),
     };
-    saved = { colors: draft.appearance.colors, icon: ACT.appIcon.find(draft.appearance.icon).id, sound: Object.assign({}, draft.sound) };
+    saved = {
+      colors: draft.appearance.colors,
+      icon: ACT.appIcon.find(draft.appearance.icon).id,
+      sound: Object.assign({}, draft.sound),
+    };
     draft.appearance.icon = saved.icon;
     render();
     root.hidden = false;
     document.addEventListener('keydown', onKey, true);
-    setTimeout(() => { const n = root.querySelector('#pf-name'); if (n) n.focus(); }, 0);
+    setTimeout(() => {
+      const n = root.querySelector('#pf-name');
+      if (n) n.focus();
+    }, 0);
   }
 
   // Closing without saving puts back the colors, icon and volume you were trying out.
@@ -45,7 +62,10 @@
   }
 
   function onKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); hide(); }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      hide();
+    }
   }
 
   function avatarHTML() {
@@ -111,11 +131,24 @@
             <h3>Sound</h3>
             <label class="pf-check"><input type="checkbox" id="pf-sound" ${d.sound.enabled ? 'checked' : ''}> Sound effects</label>
             <label class="pf-check"><input type="checkbox" id="pf-blips" ${d.sound.blips ? 'checked' : ''}> Dialogue blips while the character talks</label>
-            ${slider('pf-volume', 'Sound volume', VOLUMES.map((v) => v[1]), nearest(d.sound.volume))}
+            ${slider(
+              'pf-volume',
+              'Sound volume',
+              VOLUMES.map((v) => v[1]),
+              nearest(d.sound.volume),
+            )}
           </section>
           <section>
             <h3>Tutor character</h3>
-            ${slider('pf-speed', 'Dialog speed', SPEEDS.map((v) => v[1]), Math.max(0, SPEEDS.findIndex((v) => v[0] === d.scene.speed)))}
+            ${slider(
+              'pf-speed',
+              'Dialog speed',
+              SPEEDS.map((v) => v[1]),
+              Math.max(
+                0,
+                SPEEDS.findIndex((v) => v[0] === d.scene.speed),
+              ),
+            )}
             <div class="pf-note">How the character's replies type out in the chat. Natural is Ace Attorney's pace; Instant shows them at once. Click a reply to show the rest at once.</div>
             <label class="pf-check"><input type="checkbox" id="pf-auto" ${d.scene.autoAdvance ? 'checked' : ''}> Turn the pages of idle chatter by themselves (click the dialogue box to go faster)</label>
           </section>
@@ -130,12 +163,24 @@
       const url = await ACT.native.call('app.pickImage').catch(() => null);
       if (url) loadAvatar(url);
     });
-    root.querySelector('[data-do="clear"]').addEventListener('click', () => { collect(); draft.user.avatar = null; render(); });
-    root.querySelector('#pf-name').addEventListener('input', () => { collect(); root.querySelector('.pf-avatar').innerHTML = avatarHTML(); });
-    root.onmousedown = (e) => { if (e.target === root) hide(); };
+    root.querySelector('[data-do="clear"]').addEventListener('click', () => {
+      collect();
+      draft.user.avatar = null;
+      render();
+    });
+    root.querySelector('#pf-name').addEventListener('input', () => {
+      collect();
+      root.querySelector('.pf-avatar').innerHTML = avatarHTML();
+    });
+    root.onmousedown = (e) => {
+      if (e.target === root) hide();
+    };
 
     // Colors: try them out at once.
-    root.querySelector('#pf-colors').addEventListener('change', (e) => { draft.appearance.colors = e.target.value; ACT.app.previewColors(e.target.value); });
+    root.querySelector('#pf-colors').addEventListener('change', (e) => {
+      draft.appearance.colors = e.target.value;
+      ACT.app.previewColors(e.target.value);
+    });
     // App icon: the Dock shows the one clicked at once; Save keeps it.
     const pick = root.querySelector('.icon-pick');
     ACT.appIcon.ICONS.forEach((icon) => {
@@ -156,7 +201,9 @@
     const setSlider = (id, i) => {
       const input = root.querySelector('#' + id);
       input.value = i;
-      root.querySelectorAll(`.pf-ticks span[data-for="${id}"]`).forEach((t) => t.classList.toggle('on', +t.dataset.i === +i));
+      root
+        .querySelectorAll(`.pf-ticks span[data-for="${id}"]`)
+        .forEach((t) => t.classList.toggle('on', +t.dataset.i === +i));
       if (id === 'pf-volume') {
         // Hear the new volume.
         ACT.sound.configure({ enabled: true, volume: VOLUMES[+i][0] });
@@ -164,8 +211,12 @@
         ACT.sound.configure({ enabled: root.querySelector('#pf-sound').checked });
       }
     };
-    root.querySelectorAll('.pf-slider input[type=range]').forEach((input) => input.addEventListener('input', () => setSlider(input.id, input.value)));
-    root.querySelectorAll('.pf-ticks span').forEach((t) => t.addEventListener('click', () => setSlider(t.dataset.for, t.dataset.i)));
+    root
+      .querySelectorAll('.pf-slider input[type=range]')
+      .forEach((input) => input.addEventListener('input', () => setSlider(input.id, input.value)));
+    root
+      .querySelectorAll('.pf-ticks span')
+      .forEach((t) => t.addEventListener('click', () => setSlider(t.dataset.for, t.dataset.i)));
   }
 
   function collect() {
@@ -198,7 +249,7 @@
       draft.user.avatar = cv.toDataURL('image/png');
       render();
     };
-    img.onerror = () => ACT.ui.alert('That picture couldn\'t be opened.');
+    img.onerror = () => ACT.ui.alert("That picture couldn't be opened.");
     img.src = dataURL;
   }
 
@@ -206,10 +257,10 @@
     collect();
     const icon = draft.appearance.icon;
     if (icon !== saved.icon) await ACT.appIcon.apply(icon, true).catch(() => {});
-    if (icon === ACT.appIcon.SHIPPED) draft.appearance.icon = null;   // settings store the shipped icon as null
+    if (icon === ACT.appIcon.SHIPPED) draft.appearance.icon = null; // settings store the shipped icon as null
     await ACT.app.applyPreferences(draft);
     hide(true);
   }
 
   ACT.prefs = { show, hide };
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));

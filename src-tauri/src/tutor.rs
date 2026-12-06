@@ -18,7 +18,8 @@ const LOOKUP_TOOLS: [&str; 3] = ["Read", "Grep", "Glob"];
 const WEB_TOOLS: [&str; 2] = ["WebSearch", "WebFetch"];
 
 /// The running replies, by the page's message id, and the ones the learner stopped.
-static PROCESSES: LazyLock<Mutex<HashMap<String, Arc<SharedChild>>>> = LazyLock::new(Default::default);
+static PROCESSES: LazyLock<Mutex<HashMap<String, Arc<SharedChild>>>> =
+    LazyLock::new(Default::default);
 static STOPPED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
 fn emit(id: &str, kind: &str, mut fields: Value) {
@@ -38,7 +39,10 @@ pub fn find_cli() -> Option<PathBuf> {
         home.join(".npm-global/bin/claude"),
     ];
     if cfg!(windows) {
-        candidates = vec![home.join(".local/bin/claude.exe"), home.join("AppData/Roaming/npm/claude.cmd")];
+        candidates = vec![
+            home.join(".local/bin/claude.exe"),
+            home.join("AppData/Roaming/npm/claude.cmd"),
+        ];
     }
     if let Some(hit) = candidates.into_iter().find(|p| system::is_executable(p)) {
         return Some(hit);
@@ -46,7 +50,11 @@ pub fn find_cli() -> Option<PathBuf> {
     // Apps started from the Dock don't get the shell's PATH, so ask a login shell.
     #[cfg(unix)]
     {
-        let out = Command::new("/bin/zsh").args(["-lc", "command -v claude"]).stderr(Stdio::null()).output().ok()?;
+        let out = Command::new("/bin/zsh")
+            .args(["-lc", "command -v claude"])
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
         let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
         let p = PathBuf::from(&s);
         if !s.is_empty() && system::is_executable(&p) {
@@ -56,7 +64,12 @@ pub fn find_cli() -> Option<PathBuf> {
     #[cfg(windows)]
     {
         let out = Command::new("where").arg("claude").output().ok()?;
-        let s = String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or("").trim().to_string();
+        let s = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string();
         if !s.is_empty() {
             return Some(PathBuf::from(s));
         }
@@ -67,7 +80,11 @@ pub fn find_cli() -> Option<PathBuf> {
 /// The environment minus anything that would make the CLI think it's nested inside another Claude Code session.
 fn clean_env(cmd: &mut Command, extra: &[(&str, &str)]) {
     for (key, _) in std::env::vars() {
-        if key == "CLAUDECODE" || key.starts_with("CLAUDE_CODE_") || key == "CLAUDE_EFFORT" || key == "ANTHROPIC_BASE_URL" {
+        if key == "CLAUDECODE"
+            || key.starts_with("CLAUDE_CODE_")
+            || key == "CLAUDE_EFFORT"
+            || key == "ANTHROPIC_BASE_URL"
+        {
             cmd.env_remove(&key);
         }
     }
@@ -75,7 +92,13 @@ fn clean_env(cmd: &mut Command, extra: &[(&str, &str)]) {
     {
         let home = system::home();
         let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin:/usr/sbin:/sbin".into());
-        cmd.env("PATH", format!("{}/.local/bin:/opt/homebrew/bin:/usr/local/bin:{path}", home.display()));
+        cmd.env(
+            "PATH",
+            format!(
+                "{}/.local/bin:/opt/homebrew/bin:/usr/local/bin:{path}",
+                home.display()
+            ),
+        );
         cmd.env("HOME", &home);
     }
     for (k, v) in extra {
@@ -86,9 +109,15 @@ fn clean_env(cmd: &mut Command, extra: &[(&str, &str)]) {
 /// Runs a short CLI command and returns what it printed, giving up after `timeout`.
 fn run_quick(path: &Path, args: &[&str], timeout: Duration) -> String {
     let mut cmd = Command::new(path);
-    cmd.args(args).current_dir(store::tutor_dir()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    cmd.args(args)
+        .current_dir(store::tutor_dir())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
     clean_env(&mut cmd, &[]);
-    let Ok(child) = SharedChild::spawn(&mut cmd) else { return String::new() };
+    let Ok(child) = SharedChild::spawn(&mut cmd) else {
+        return String::new();
+    };
     let child = Arc::new(child);
     let watcher = child.clone();
     thread::spawn(move || {
@@ -110,12 +139,17 @@ fn run_quick(path: &Path, args: &[&str], timeout: Duration) -> String {
 }
 
 pub fn status() -> Value {
-    let Some(path) = find_cli() else { return json!({ "found": false }) };
+    let Some(path) = find_cli() else {
+        return json!({ "found": false });
+    };
     let v = run_quick(&path, &["--version"], Duration::from_secs(15));
     let version = v.split_whitespace().next().unwrap_or("").to_string();
     let s = run_quick(&path, &["auth", "status"], Duration::from_secs(15));
     let mut d = json!({ "found": true, "path": path.to_string_lossy(), "version": version });
-    if let Some(signed) = serde_json::from_str::<Value>(&s).ok().and_then(|o| o.get("loggedIn").and_then(|v| v.as_bool())) {
+    if let Some(signed) = serde_json::from_str::<Value>(&s)
+        .ok()
+        .and_then(|o| o.get("loggedIn").and_then(|v| v.as_bool()))
+    {
         d["signedIn"] = json!(signed);
     }
     d
@@ -131,7 +165,9 @@ pub fn sign_in() -> bool {
 // ---------- replies ----------
 
 pub fn send(id: String, args: Map<String, Value>) -> Result<(), String> {
-    let path = find_cli().ok_or_else(|| "Claude Code wasn't found. Install it from claude.com/code, then sign in.".to_string())?;
+    let path = find_cli().ok_or_else(|| {
+        "Claude Code wasn't found. Install it from claude.com/code, then sign in.".to_string()
+    })?;
     thread::spawn(move || {
         let _activity = system::Activity::begin("Tutor is replying");
         run(&id, &path, &args);
@@ -155,7 +191,10 @@ pub fn stop_all() {
 }
 
 fn arg_str(a: &Map<String, Value>, key: &str, default: &str) -> String {
-    a.get(key).and_then(|v| v.as_str()).unwrap_or(default).to_string()
+    a.get(key)
+        .and_then(|v| v.as_str())
+        .unwrap_or(default)
+        .to_string()
 }
 
 fn run(id: &str, path: &Path, a: &Map<String, Value>) {
@@ -173,33 +212,65 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
     }
     let tools = tools.join(",");
     let mut args: Vec<String> = [
-        "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-        "--safe-mode", "--strict-mcp-config", "--disable-slash-commands",
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--safe-mode",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
     ]
     .iter()
     .map(|s| s.to_string())
     .collect();
-    args.extend(["--model".into(), model, "--system-prompt".into(), system_prompt]);
-    args.extend(["--tools".into(), tools.clone(), "--permission-mode".into(), "dontAsk".into(), "--allowedTools".into(), tools]);
+    args.extend([
+        "--model".into(),
+        model,
+        "--system-prompt".into(),
+        system_prompt,
+    ]);
+    args.extend([
+        "--tools".into(),
+        tools.clone(),
+        "--permission-mode".into(),
+        "dontAsk".into(),
+        "--allowedTools".into(),
+        tools,
+    ]);
     args.extend(["--max-turns".into(), "16".into()]);
     if !effort.is_empty() {
         args.extend(["--effort".into(), effort]);
     }
     if !session_id.is_empty() {
-        args.extend([if resume { "--resume" } else { "--session-id" }.to_string(), session_id.clone()]);
+        args.extend([
+            if resume { "--resume" } else { "--session-id" }.to_string(),
+            session_id.clone(),
+        ]);
     }
 
     let mut cmd = Command::new(path);
-    cmd.args(&args).current_dir(store::tutor_dir()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.args(&args)
+        .current_dir(store::tutor_dir())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     clean_env(&mut cmd, &[("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "32000")]);
     let child = match SharedChild::spawn(&mut cmd) {
         Ok(c) => Arc::new(c),
         Err(e) => {
-            emit(id, "tutor.error", json!({ "message": format!("Couldn't start Claude Code: {e}") }));
+            emit(
+                id,
+                "tutor.error",
+                json!({ "message": format!("Couldn't start Claude Code: {e}") }),
+            );
             return;
         }
     };
-    PROCESSES.lock().unwrap().insert(id.to_string(), child.clone());
+    PROCESSES
+        .lock()
+        .unwrap()
+        .insert(id.to_string(), child.clone());
     STOPPED.lock().unwrap().remove(id);
 
     if let Some(mut stdin) = child.take_stdin() {
@@ -235,8 +306,12 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
     if let Some(stdout) = child.take_stdout() {
         for line in BufReader::new(stdout).lines() {
             let Ok(line) = line else { break };
-            let Ok(obj) = serde_json::from_str::<Value>(&line) else { continue };
-            let Some(kind) = obj.get("type").and_then(|v| v.as_str()) else { continue };
+            let Ok(obj) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            let Some(kind) = obj.get("type").and_then(|v| v.as_str()) else {
+                continue;
+            };
             if let Some(sid) = obj.get("session_id").and_then(|v| v.as_str()) {
                 if !sid.is_empty() {
                     new_session = sid.to_string();
@@ -256,12 +331,19 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
                             }
                         }
                         "content_block_start" => {
-                            let bt = ev.pointer("/content_block/type").and_then(|v| v.as_str()).unwrap_or("");
+                            let bt = ev
+                                .pointer("/content_block/type")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("");
                             if bt == "thinking" {
                                 emit(id, "tutor.status", json!({ "status": "thinking" }));
                             }
                             if bt == "tool_use" || bt == "server_tool_use" {
-                                tool_name = ev.pointer("/content_block/name").and_then(|v| v.as_str()).unwrap_or("tool").to_string();
+                                tool_name = ev
+                                    .pointer("/content_block/name")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("tool")
+                                    .to_string();
                                 tool_json.clear();
                             }
                             if bt == "text" {
@@ -269,27 +351,41 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
                             }
                         }
                         "content_block_delta" => {
-                            let Some(delta) = ev.get("delta") else { continue };
+                            let Some(delta) = ev.get("delta") else {
+                                continue;
+                            };
                             match delta.get("type").and_then(|v| v.as_str()).unwrap_or("") {
                                 "text_delta" => {
-                                    text.push_str(delta.get("text").and_then(|v| v.as_str()).unwrap_or(""));
+                                    text.push_str(
+                                        delta.get("text").and_then(|v| v.as_str()).unwrap_or(""),
+                                    );
                                     if last_emit.elapsed() > Duration::from_millis(50) {
                                         last_emit = Instant::now();
                                         emit(id, "tutor.delta", json!({ "text": text }));
                                     }
                                 }
-                                "input_json_delta" => tool_json.push_str(delta.get("partial_json").and_then(|v| v.as_str()).unwrap_or("")),
+                                "input_json_delta" => tool_json.push_str(
+                                    delta
+                                        .get("partial_json")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or(""),
+                                ),
                                 _ => {}
                             }
                         }
                         "content_block_stop" => {
                             if !tool_name.is_empty() {
-                                let input: Value = serde_json::from_str(&tool_json).unwrap_or(Value::Null);
+                                let input: Value =
+                                    serde_json::from_str(&tool_json).unwrap_or(Value::Null);
                                 let detail = ["file_path", "pattern", "query", "url"]
                                     .iter()
                                     .find_map(|k| input.get(*k).and_then(|v| v.as_str()))
                                     .unwrap_or("");
-                                emit(id, "tutor.tool", json!({ "name": tool_name, "detail": detail }));
+                                emit(
+                                    id,
+                                    "tutor.tool",
+                                    json!({ "name": tool_name, "detail": detail }),
+                                );
                                 tool_name.clear();
                             }
                         }
@@ -301,11 +397,24 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
                         usage = u.clone();
                     }
                     let subtype = obj.get("subtype").and_then(|v| v.as_str()).unwrap_or("");
-                    if obj.get("is_error").and_then(|v| v.as_bool()) == Some(true) || subtype.starts_with("error") {
+                    if obj.get("is_error").and_then(|v| v.as_bool()) == Some(true)
+                        || subtype.starts_with("error")
+                    {
                         result_error = Some(
-                            obj.get("result").and_then(|v| v.as_str()).map(String::from)
-                                .or_else(|| obj.get("errors").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("; ")))
-                                .unwrap_or_else(|| format!("Claude Code reported an error ({subtype}).")),
+                            obj.get("result")
+                                .and_then(|v| v.as_str())
+                                .map(String::from)
+                                .or_else(|| {
+                                    obj.get("errors").and_then(|v| v.as_array()).map(|a| {
+                                        a.iter()
+                                            .filter_map(|x| x.as_str())
+                                            .collect::<Vec<_>>()
+                                            .join("; ")
+                                    })
+                                })
+                                .unwrap_or_else(|| {
+                                    format!("Claude Code reported an error ({subtype}).")
+                                }),
                         );
                     }
                     if text.is_empty() && result_error.is_none() {
@@ -321,18 +430,36 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
     let status = child.wait();
     PROCESSES.lock().unwrap().remove(id);
     let was_stopped = STOPPED.lock().unwrap().remove(id);
-    let err_string = stderr_reader.and_then(|t| t.join().ok()).unwrap_or_default();
+    let err_string = stderr_reader
+        .and_then(|t| t.join().ok())
+        .unwrap_or_default();
 
     if was_stopped {
-        emit(id, "tutor.done", json!({ "text": text, "stopped": true, "sessionId": new_session, "model": model_used }));
+        emit(
+            id,
+            "tutor.done",
+            json!({ "text": text, "stopped": true, "sessionId": new_session, "model": model_used }),
+        );
         return;
     }
     let code = status.ok().and_then(|s| s.code()).unwrap_or(-1);
-    let problem = result_error.or_else(|| if text.is_empty() { Some(err_string.trim().to_string()) } else { None });
+    let problem = result_error.or_else(|| {
+        if text.is_empty() {
+            Some(err_string.trim().to_string())
+        } else {
+            None
+        }
+    });
     if let Some(e) = problem {
         if !e.is_empty() || text.is_empty() {
             let all = format!("{e} {err_string}");
-            let matches = |pat: &str| RegexBuilder::new(pat).case_insensitive(true).build().map(|r| r.is_match(&all)).unwrap_or(false);
+            let matches = |pat: &str| {
+                RegexBuilder::new(pat)
+                    .case_insensitive(true)
+                    .build()
+                    .map(|r| r.is_match(&all))
+                    .unwrap_or(false)
+            };
             let code_name = if matches("No conversation found|session.*not found") {
                 "session-missing"
             } else if matches("not logged in|/login|invalid api key|oauth|authenticat") {
@@ -342,11 +469,23 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
             } else {
                 ""
             };
-            let message = if e.is_empty() { format!("Claude Code stopped without a reply ({code}).") } else { e };
-            emit(id, "tutor.error", json!({ "message": message, "code": code_name, "partial": text }));
+            let message = if e.is_empty() {
+                format!("Claude Code stopped without a reply ({code}).")
+            } else {
+                e
+            };
+            emit(
+                id,
+                "tutor.error",
+                json!({ "message": message, "code": code_name, "partial": text }),
+            );
             return;
         }
     }
     emit(id, "tutor.delta", json!({ "text": text }));
-    emit(id, "tutor.done", json!({ "text": text, "sessionId": new_session, "model": model_used, "usage": usage }));
+    emit(
+        id,
+        "tutor.done",
+        json!({ "text": text, "sessionId": new_session, "model": model_used, "usage": usage }),
+    );
 }

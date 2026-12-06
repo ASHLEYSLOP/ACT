@@ -2,9 +2,15 @@
 // what the tutor is told about playing them, and a sprite player that animates a character on a canvas
 // the way Ace Attorney does: blinking while idle, mouth flapping while text prints, one-off intros.
 (function (ACT) {
-  function list() { return (window.ACT_CHARACTERS || []).slice(); }
-  function get(id) { return list().find((c) => c.id === id) || null; }
-  function avatarURL(c) { return `characters/${c.id}/avatar.png`; }
+  function list() {
+    return (window.ACT_CHARACTERS || []).slice();
+  }
+  function get(id) {
+    return list().find((c) => c.id === id) || null;
+  }
+  function avatarURL(c) {
+    return `characters/${c.id}/avatar.png`;
+  }
 
   // Each character's sprite sheet, loaded once.
   const images = {};
@@ -35,22 +41,22 @@
       this.ctx = canvas.getContext('2d');
       this.view = (opts && opts.view) || 'stage';
       this.screen = (opts && opts.screen) || null;
-      this.bg = null;         // background Image (screen mode)
+      this.bg = null; // background Image (screen mode)
       this.char = null;
       this.emotion = null;
-      this.returnTo = null;   // what a brief expression goes back to
-      this.revertAt = 0;      // when it does (0 = not yet timed)
+      this.returnTo = null; // what a brief expression goes back to
+      this.revertAt = 0; // when it does (0 = not yet timed)
       this.talking = false;
-      this.queue = null;      // intro frames still to play
+      this.queue = null; // intro frames still to play
       this.frame = 0;
       this.nextAt = 0;
       this.blinkAt = 0;
       this.blinkStep = -1;
       this.talkStep = 0;
-      this.k = 1;             // screen pixels per sprite pixel
-      this.ox = 0;            // where the sprite's top-left corner is drawn, in screen pixels
+      this.k = 1; // screen pixels per sprite pixel
+      this.ox = 0; // where the sprite's top-left corner is drawn, in screen pixels
       this.oy = 0;
-      this.box = null;        // last fit() size, CSS pixels
+      this.box = null; // last fit() size, CSS pixels
       this.raf = null;
     }
 
@@ -58,7 +64,11 @@
       if (c === this.char) return;
       this.char = c;
       this.emotion = null;
-      if (!c) { this.stop(); this.clear(); return; }
+      if (!c) {
+        this.stop();
+        this.clear();
+        return;
+      }
       const img = image(c);
       if (!img.complete) img.addEventListener('load', () => this.draw(), { once: true });
       this.setEmotion(c.defaultEmotion || Object.keys(c.atlas.emotions)[0]);
@@ -68,7 +78,9 @@
 
     // Brief expressions (character.json "brief", e.g. a wide-eyed shock) play, hold for their time,
     // then go back to the expression from before.
-    briefTime(name) { return (this.char && this.char.brief && this.char.brief[name]) || 0; }
+    briefTime(name) {
+      return (this.char && this.char.brief && this.char.brief[name]) || 0;
+    }
 
     setEmotion(name) {
       if (!this.char) return;
@@ -82,7 +94,7 @@
       this.queue = e.intro ? e.intro.slice() : null;
       this.blinkStep = -1;
       this.talkStep = 0;
-      this.frame = (this.queue && this.queue.length) ? this.queue.shift() : e.idle[0];
+      this.frame = this.queue && this.queue.length ? this.queue.shift() : e.idle[0];
       this.nextAt = performance.now() + INTRO_FRAME;
       this.blinkAt = performance.now() + 1500 + Math.random() * 2500;
       this.draw();
@@ -97,9 +109,15 @@
 
     // Background picture for screen mode (a URL, or null for none).
     setBackground(url) {
-      if (!url) { this.bg = null; this.draw(); return; }
+      if (!url) {
+        this.bg = null;
+        this.draw();
+        return;
+      }
       const img = new Image();
-      img.onload = () => { if (this.bg === img) this.draw(); };
+      img.onload = () => {
+        if (this.bg === img) this.draw();
+      };
       img.src = url;
       this.bg = img;
       this.draw();
@@ -123,13 +141,16 @@
       if (this.canvas.height !== H) this.canvas.height = H;
       this.canvas.style.width = `${W / dpr}px`;
       this.canvas.style.height = `${H / dpr}px`;
-      if (!this.char) { this.draw(); return; }
+      if (!this.char) {
+        this.draw();
+        return;
+      }
       const a = this.char.atlas;
       const [cw] = a.cell;
       // Stage: from just above the head down to the bottom edge, as wide as her usual pose plus a
       // margin (outstretched arms may reach the edges in a narrow pane). Bust: the portrait box.
-      const vw = this.view === 'bust' ? a.bust[2] : (a.refBox ? a.refBox[2] + 24 : cw);
-      const vh = this.view === 'bust' ? a.bust[3] : (a.anchor[1] - a.refTop) + 10;
+      const vw = this.view === 'bust' ? a.bust[2] : a.refBox ? a.refBox[2] + 24 : cw;
+      const vh = this.view === 'bust' ? a.bust[3] : a.anchor[1] - a.refTop + 10;
       if (!this.screen) {
         const k = Math.min(W / vw, H / vh);
         this.k = k >= 1 ? Math.floor(k) : k;
@@ -145,17 +166,30 @@
     }
 
     // CSS pixels per sprite pixel (the scene sizes its dialogue box with it).
-    get cssPixel() { return this.k / (window.devicePixelRatio || 1); }
+    get cssPixel() {
+      return this.k / (window.devicePixelRatio || 1);
+    }
 
-    clear() { this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height); }
+    clear() {
+      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    }
 
     draw() {
       if (!this.box) return;
       this.ctx.imageSmoothingEnabled = false;
       this.clear();
       if (this.screen && this.bg && this.bg.complete && this.bg.naturalWidth) {
-        this.ctx.drawImage(this.bg, 0, 0, this.bg.naturalWidth, this.bg.naturalHeight,
-          0, 0, Math.round(this.screen[0] * this.k), Math.round(this.screen[1] * this.k));
+        this.ctx.drawImage(
+          this.bg,
+          0,
+          0,
+          this.bg.naturalWidth,
+          this.bg.naturalHeight,
+          0,
+          0,
+          Math.round(this.screen[0] * this.k),
+          Math.round(this.screen[1] * this.k),
+        );
       }
       if (!this.char || !this.emotion) return;
       const img = image(this.char);
@@ -218,17 +252,25 @@
 
     start() {
       if (this.raf) return;
-      const loop = (t) => { this.tick(t); this.raf = requestAnimationFrame(loop); };
+      const loop = (t) => {
+        this.tick(t);
+        this.raf = requestAnimationFrame(loop);
+      };
       this.raf = requestAnimationFrame(loop);
     }
 
-    stop() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = null; }
+    stop() {
+      if (this.raf) cancelAnimationFrame(this.raf);
+      this.raf = null;
+    }
   }
 
   // What the tutor is told about playing this character. instructions: the learner's Special Instructions.
   function rolePrompt(c, instructions) {
     if (!c) return '';
-    const emotions = Object.entries(c.emotions || {}).map(([k, v]) => `${k} (${v})`).join(', ');
+    const emotions = Object.entries(c.emotions || {})
+      .map(([k, v]) => `${k} (${v})`)
+      .join(', ');
     const brief = Object.keys(c.brief || {});
     const extra = String(instructions || '').trim();
     return `# Roleplay: you are ${c.fullName || c.name}
@@ -237,11 +279,15 @@ The learner picked a tutor character. Play ${c.name} while you teach.
 - You are still first and foremost the tutor. The roleplay is set dressing: short in-character reactions, a line of banter between steps, ${c.name}'s voice and attitude. It must never slow the lesson down, hide information, or replace an explanation.
 - Your messages type out in the chat at Ace Attorney's text speed, with voice blips, while ${c.name}'s sprite talks on screen. Keep sentences short and spoken-sounding, and keep messages reasonably brief so the learner isn't left waiting on a wall of text. Code still goes in the editor with the markup, and code cards appear instantly.
 - Stay PG and kind. Don't claim to be a real person outside the story.
-- Set ${c.name}'s expression with <act:emote name="..."/> placed right before the sentence it belongs to. Use one at the start of most messages and change it when the mood changes. Expressions: ${emotions}.${brief.length ? `
-- Brief expressions (${brief.join(', ')}) are for genuine shock only, so use them rarely: most messages shouldn't have one. ${c.name} snaps back to the previous expression after about a second. For ordinary surprise or interest, pick a milder expression.` : ''}
+- Set ${c.name}'s expression with <act:emote name="..."/> placed right before the sentence it belongs to. Use one at the start of most messages and change it when the mood changes. Expressions: ${emotions}.${
+      brief.length
+        ? `
+- Brief expressions (${brief.join(', ')}) are for genuine shock only, so use them rarely: most messages shouldn't have one. ${c.name} snaps back to the previous expression after about a second. For ordinary surprise or interest, pick a milder expression.`
+        : ''
+    }
 - Optional sound cues, used sparingly (at most one or two per message, only when they fit): <act:sfx name="realization"/> (a lightbulb moment), <act:sfx name="lightbulb"/> (a bright idea), <act:sfx name="happyping"/> (a right answer), <act:sfx name="whoops"/> (a small slip), <act:sfx name="shock"/> (a dramatic shock, with a flash and screen shake), <act:sfx name="deskslam"/> (emphasis, with a shake), <act:sfx name="gavel"/> (a verdict-style flourish).
 ${extra ? `- Special instructions from the learner (follow them while you play ${c.name}, as long as things stay PG and the lesson comes first): ${extra}` : ''}`.trim();
   }
 
   ACT.characters = { list, get, avatarURL, SpritePlayer, rolePrompt };
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));

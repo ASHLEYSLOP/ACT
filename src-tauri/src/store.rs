@@ -23,7 +23,9 @@ pub fn root() -> &'static PathBuf {
                 return PathBuf::from(custom);
             }
         }
-        dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("ACT")
+        dirs::data_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("ACT")
     })
 }
 
@@ -36,7 +38,12 @@ pub fn builds_dir() -> PathBuf {
 }
 
 pub fn ensure_folders() {
-    for dir in [root().clone(), root().join("tracks"), tutor_dir(), builds_dir()] {
+    for dir in [
+        root().clone(),
+        root().join("tracks"),
+        tutor_dir(),
+        builds_dir(),
+    ] {
         let _ = fs::create_dir_all(dir);
     }
 }
@@ -69,7 +76,12 @@ fn copy_dir(src: &Path, dest: &Path) -> io::Result<()> {
 /// Resolves a relative path inside the data folder; refuses anything that escapes it.
 pub fn resolve(path: &str) -> Result<PathBuf, String> {
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
-    if parts.is_empty() || parts.contains(&"..") || path.starts_with('/') || path.contains('\\') || path.contains(':') {
+    if parts.is_empty()
+        || parts.contains(&"..")
+        || path.starts_with('/')
+        || path.contains('\\')
+        || path.contains(':')
+    {
         return Err(format!("Bad path {path}"));
     }
     let mut u = root().clone();
@@ -92,7 +104,10 @@ pub fn write(path: &str, text: &str) -> Result<(), String> {
     if let Some(parent) = u.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let tmp = u.with_extension(format!("{}.act-tmp", u.extension().and_then(|e| e.to_str()).unwrap_or("")));
+    let tmp = u.with_extension(format!(
+        "{}.act-tmp",
+        u.extension().and_then(|e| e.to_str()).unwrap_or("")
+    ));
     fs::write(&tmp, text).map_err(|e| e.to_string())?;
     fs::rename(&tmp, &u).map_err(|e| e.to_string())
 }
@@ -100,7 +115,9 @@ pub fn write(path: &str, text: &str) -> Result<(), String> {
 /// File names (not folders) directly inside a folder, sorted, without hidden files.
 pub fn list(path: &str) -> Vec<String> {
     let Ok(u) = resolve(path) else { return vec![] };
-    let Ok(entries) = fs::read_dir(u) else { return vec![] };
+    let Ok(entries) = fs::read_dir(u) else {
+        return vec![];
+    };
     let mut names: Vec<String> = entries
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().map(|t| !t.is_dir()).unwrap_or(false))

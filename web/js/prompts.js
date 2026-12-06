@@ -2,12 +2,27 @@
 (function (ACT) {
   // The skill levels picked on the course screen: the label and line shown there, and what the tutor is told.
   const SKILLS = [
-    { id: 'beginner', label: 'Beginner', blurb: 'New to programming. Every term explained from scratch.',
-      prompt: 'Knows nothing about programming yet, as if picked off the street. Assume no background at all: define every new term the first time it appears, use everyday comparisons, take very small steps, and check understanding often.' },
-    { id: 'intermediate', label: 'Intermediate', blurb: 'Knows the terms and some basics, but wants help.',
-      prompt: 'Knows the common terms and maybe some basics, but needs help. Don\'t define everyday terms (variable, loop, function, compiler) unless asked; explain new or tricky ideas properly, move at a steady pace, and let the learner try things on their own before giving hints.' },
-    { id: 'expert', label: 'Expert', blurb: 'Focused questions, with tutoring when you want it.',
-      prompt: 'Comes with focused, specific questions and wants only occasional tutoring. Answer directly and precisely, skip the basics, and go into real depth (hardware details, edge cases, tradeoffs). Don\'t walk them through lessons step by step unless they ask: when a lesson opens, a short orientation and an offer of where to start is enough.' },
+    {
+      id: 'beginner',
+      label: 'Beginner',
+      blurb: 'New to programming. Every term explained from scratch.',
+      prompt:
+        'Knows nothing about programming yet, as if picked off the street. Assume no background at all: define every new term the first time it appears, use everyday comparisons, take very small steps, and check understanding often.',
+    },
+    {
+      id: 'intermediate',
+      label: 'Intermediate',
+      blurb: 'Knows the terms and some basics, but wants help.',
+      prompt:
+        "Knows the common terms and maybe some basics, but needs help. Don't define everyday terms (variable, loop, function, compiler) unless asked; explain new or tricky ideas properly, move at a steady pace, and let the learner try things on their own before giving hints.",
+    },
+    {
+      id: 'expert',
+      label: 'Expert',
+      blurb: 'Focused questions, with tutoring when you want it.',
+      prompt:
+        "Comes with focused, specific questions and wants only occasional tutoring. Answer directly and precisely, skip the basics, and go into real depth (hardware details, edge cases, tradeoffs). Don't walk them through lessons step by step unless they ask: when a lesson opens, a short orientation and an offer of where to start is enough.",
+    },
   ];
 
   const TRACK_NOTES = {
@@ -37,17 +52,24 @@
   - nes/hello_nes.md: a complete commented NROM program (a sprite moved with the D-pad) and its linker config; the reference shape for lesson code`;
   function libraryText(trackId) {
     const libs = trackId === 'nes' ? [NES_LIBRARY, GENESIS_LIBRARY] : [GENESIS_LIBRARY, NES_LIBRARY];
-    return libs.map((l) => `- ${l}`).join('\n') + '\n- knowledge/curriculum/roadmaps.json: every track\'s roadmap';
+    return libs.map((l) => `- ${l}`).join('\n') + "\n- knowledge/curriculum/roadmaps.json: every track's roadmap";
   }
 
   function roadmapText(lessons) {
-    return lessons.map((l, i) => `${i + 1}. [${l.id}] ${l.title}${l.added ? ' (detour added by you)' : ''} — ${(l.goals || []).join('; ')}`).join('\n');
+    return lessons
+      .map(
+        (l, i) =>
+          `${i + 1}. [${l.id}] ${l.title}${l.added ? ' (detour added by you)' : ''} — ${(l.goals || []).join('; ')}`,
+      )
+      .join('\n');
   }
 
   function system(trackId, track, lessons, persona, skill) {
     const level = SKILLS.find((s) => s.id === skill) || SKILLS[0];
-    const others = Object.entries(ACT.ROADMAPS).filter(([id]) => id !== trackId)
-      .map(([id, t]) => `- ${t.name} (${t.lessons.length} lessons)`).join('\n');
+    const others = Object.entries(ACT.ROADMAPS)
+      .filter(([id]) => id !== trackId)
+      .map(([id, t]) => `- ${t.name} (${t.lessons.length} lessons)`)
+      .join('\n');
     return `You are the tutor inside ACT ("Ashley's Code Tutor"), a Mac app for learning to program. You chat with one learner in an instant-message style chat beside a code editor. The context block tells you the learner's name, if they gave one.
 
 # The learner
@@ -115,11 +137,27 @@ ${others}${persona ? '\n\n' + persona : ''}`;
   }
 
   // The block that goes in front of every message.
-  function context({ track, trackId, lessons, lesson, index, total, status, files, activeFile, cursor, selection, runSummary, done, learnerName }) {
+  function context({
+    track,
+    trackId,
+    lessons,
+    lesson,
+    index,
+    total,
+    status,
+    files,
+    activeFile,
+    cursor,
+    selection,
+    runSummary,
+    done,
+    learnerName,
+  }) {
     const parts = [];
     parts.push(learnerName ? `Learner's name: ${learnerName}` : "Learner's name: not given (don't use a name)");
     parts.push(`Track: ${track.name}`);
-    if (lessons && lessons.some((l) => l.added)) parts.push(`Roadmap now (includes detours you added):\n${roadmapText(lessons)}`);
+    if (lessons && lessons.some((l) => l.added))
+      parts.push(`Roadmap now (includes detours you added):\n${roadmapText(lessons)}`);
     if (done && done.length) parts.push(`Lessons finished: ${done.join(', ')}`);
     parts.push(`Current lesson: ${index + 1} of ${total} [${lesson.id}] "${lesson.title}" — status: ${status}`);
     parts.push(`Lesson goals: ${(lesson.goals || []).join('; ')}`);
@@ -128,12 +166,19 @@ ${others}${persona ? '\n\n' + persona : ''}`;
     for (const n of names) {
       const t = files[n];
       const head = `=== ${n}${n === activeFile ? ` (open in editor, cursor at line ${cursor ? cursor.line : 1})` : ''} ===`;
-      parts.push(head + '\n' + (t.trim() ? numbered(t.length > 40000 ? t.slice(0, 40000) + '\n[...file truncated...]' : t) : '(empty file)'));
+      parts.push(
+        head +
+          '\n' +
+          (t.trim() ? numbered(t.length > 40000 ? t.slice(0, 40000) + '\n[...file truncated...]' : t) : '(empty file)'),
+      );
     }
-    if (selection && selection.text) parts.push(`The learner has selected ${selection.file} lines ${selection.startLine}-${selection.endLine}:\n${selection.text.slice(0, 3000)}`);
+    if (selection && selection.text)
+      parts.push(
+        `The learner has selected ${selection.file} lines ${selection.startLine}-${selection.endLine}:\n${selection.text.slice(0, 3000)}`,
+      );
     if (runSummary) parts.push(runSummary);
     return `<act-context>\n${parts.join('\n\n')}\n</act-context>`;
   }
 
   ACT.prompts = { SKILLS, system, context };
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));

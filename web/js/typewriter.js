@@ -10,9 +10,9 @@
   const ATOMS = 'pre, .codecard, .chip, hr, img, table';
   const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, ul, ol';
   const CONTAINERS = /^(UL|OL|BLOCKQUOTE|TABLE|TBODY|THEAD|TR|DIV)$/;
-  const BLOCK_PAUSE = 420;   // between paragraphs, like turning a page in the games
-  const ATOM_PAUSE = 380;    // after a code card or chip appears
-  const BLIP_GAP = 55;       // at most one blip this often (the blip itself is ~50 ms)
+  const BLOCK_PAUSE = 420; // between paragraphs, like turning a page in the games
+  const ATOM_PAUSE = 380; // after a code card or chip appears
+  const BLIP_GAP = 55; // at most one blip this often (the blip itself is ~50 ms)
 
   class Typewriter {
     // opts: { bubble, voice, onTalk(bool), onEvent({type, name}), onAction(idx) -> Promise,
@@ -20,11 +20,11 @@
     constructor(opts) {
       this.o = opts;
       this.bubble = opts.bubble;
-      this.html = null;        // the reply so far, as HTML
-      this.n = 0;              // steps shown so far
+      this.html = null; // the reply so far, as HTML
+      this.n = 0; // steps shown so far
       this.steps = [];
-      this.texts = [];         // [{node, full, start}]
-      this.hide = [];          // [{el, start}]
+      this.texts = []; // [{node, full, start}]
+      this.hide = []; // [{el, start}]
       this.final = false;
       this.runActions = true;
       this.timer = null;
@@ -37,7 +37,10 @@
     // New HTML for the bubble. final: the reply is complete (actions may run).
     update(html, final, runActions) {
       if (this.done) return;
-      if (final) { this.final = true; this.runActions = runActions !== false; }
+      if (final) {
+        this.final = true;
+        this.runActions = runActions !== false;
+      }
       if (html !== this.html) {
         this.html = html;
         this.bubble.innerHTML = html;
@@ -76,7 +79,8 @@
               if (this.steps.length) this.steps.push({ t: 'b', ms: 120 });
               this.hide.push({ el: node, start: this.steps.length });
               this.steps.push({
-                t: 'a', el: node,
+                t: 'a',
+                el: node,
                 idx: node.dataset.act != null ? +node.dataset.act : null,
                 pending: !!node.querySelector('.cc-state.writing'),
               });
@@ -129,14 +133,21 @@
         }
         if (s.t === 'x' || (s.t === 'a' && s.idx != null)) {
           // An action: wait for the complete reply, then carry it out right here.
-          if (!this.final || s.pending) { this.talk(false); return; }
+          if (!this.final || s.pending) {
+            this.talk(false);
+            return;
+          }
           this.n++;
           this.apply();
           if (this.o.onProgress) this.o.onProgress();
           if (this.runActions && this.o.onAction) {
             this.acting = true;
             this.talk(false);
-            try { await this.o.onAction(s.idx); } catch (e) { console.error(e); }
+            try {
+              await this.o.onAction(s.idx);
+            } catch (e) {
+              console.error(e);
+            }
             this.acting = false;
             if (this.done) return;
           }
@@ -145,7 +156,10 @@
           return;
         }
         if (s.t === 'a') {
-          if (s.pending && !this.final) { this.talk(false); return; }
+          if (s.pending && !this.final) {
+            this.talk(false);
+            return;
+          }
           this.n++;
           this.apply();
           this.talk(false);
@@ -168,7 +182,10 @@
         if (/[A-Za-z0-9]/.test(s.ch)) {
           this.talk(true);
           const now = performance.now();
-          if (now - this.lastBlip >= BLIP_GAP) { this.lastBlip = now; ACT.sound.blip(this.o.voice); }
+          if (now - this.lastBlip >= BLIP_GAP) {
+            this.lastBlip = now;
+            ACT.sound.blip(this.o.voice);
+          }
         }
         if (d >= 150) this.talk(false);
         this.timer = setTimeout(() => this.tick(), d);
@@ -187,7 +204,9 @@
       // While the reply is still arriving, stop at the next action (it runs once the reply is in).
       let end = this.steps.length;
       if (!this.final) {
-        const i = this.steps.findIndex((s, k) => k >= this.n && (s.t === 'x' || (s.t === 'a' && (s.idx != null || s.pending))));
+        const i = this.steps.findIndex(
+          (s, k) => k >= this.n && (s.t === 'x' || (s.t === 'a' && (s.idx != null || s.pending))),
+        );
         if (i >= 0) end = i;
       }
       const rest = this.steps.slice(this.n, end);
@@ -199,7 +218,11 @@
       for (const s of rest) {
         if (s.t === 'e' && s.type === 'emote' && this.o.onEvent) this.o.onEvent(s);
         if ((s.t === 'x' || (s.t === 'a' && s.idx != null)) && this.runActions && this.o.onAction) {
-          try { await this.o.onAction(s.idx); } catch (e) { console.error(e); }
+          try {
+            await this.o.onAction(s.idx);
+          } catch (e) {
+            console.error(e);
+          }
         }
       }
       this.acting = false;
@@ -225,4 +248,4 @@
   }
 
   ACT.Typewriter = Typewriter;
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));

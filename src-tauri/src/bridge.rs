@@ -17,12 +17,22 @@ pub async fn bridge(app: AppHandle, cmd: String, args: Value) -> Result<Value, S
 
 fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, String> {
     let s = |key: &str| -> Result<String, String> {
-        a.get(key).and_then(|v| v.as_str()).map(String::from).ok_or_else(|| format!("Missing {key}"))
+        a.get(key)
+            .and_then(|v| v.as_str())
+            .map(String::from)
+            .ok_or_else(|| format!("Missing {key}"))
     };
-    let opt = |key: &str| a.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let opt = |key: &str| {
+        a.get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
     match cmd {
         // Files in the data folder (paths are relative to it).
-        "store.read" => Ok(store::read(&s("path")?).map(Value::from).unwrap_or(Value::Null)),
+        "store.read" => Ok(store::read(&s("path")?)
+            .map(Value::from)
+            .unwrap_or(Value::Null)),
         "store.write" => {
             store::write(&s("path")?, &s("text")?)?;
             Ok(json!(true))
@@ -39,9 +49,18 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
 
         // Building and running the learner's code.
         "run.start" => {
-            let files = a.get("files").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+            let files = a
+                .get("files")
+                .and_then(|v| v.as_object())
+                .cloned()
+                .unwrap_or_default();
             let mode = a.get("mode").and_then(|v| v.as_str()).unwrap_or("run");
-            Ok(json!(runner::start(&s("track")?, &s("lang")?, &files, mode)?))
+            Ok(json!(runner::start(
+                &s("track")?,
+                &s("lang")?,
+                &files,
+                mode
+            )?))
         }
         "run.stdin" => {
             runner::send(&s("text")?);
@@ -87,12 +106,18 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
                 if b64.is_empty() {
                     None
                 } else {
-                    Some(base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| "Bad icon".to_string())?)
+                    Some(
+                        base64::engine::general_purpose::STANDARD
+                            .decode(b64)
+                            .map_err(|_| "Bad icon".to_string())?,
+                    )
                 }
             };
             Ok(json!(appicon::show(app, png, save)?))
         }
-        "app.originalIcon" => Ok(appicon::original_base64().map(Value::from).unwrap_or(Value::Null)),
+        "app.originalIcon" => Ok(appicon::original_base64()
+            .map(Value::from)
+            .unwrap_or(Value::Null)),
         // Preferences > Choose Avatar: a picture file, returned as a data URL (null if cancelled).
         "app.pickImage" => {
             let picked = app
@@ -101,9 +126,15 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
                 .set_title("Choose a picture for your avatar")
                 .add_filter("Pictures", &["png", "jpg", "jpeg", "gif", "webp", "heic"])
                 .blocking_pick_file();
-            let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(Value::Null) };
+            let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+                return Ok(Value::Null);
+            };
             let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("png").to_lowercase();
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("png")
+                .to_lowercase();
             let mime = match ext.as_str() {
                 "jpg" | "jpeg" => "image/jpeg",
                 "gif" => "image/gif",
@@ -111,7 +142,10 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
                 "heic" => "image/heic",
                 _ => "image/png",
             };
-            Ok(json!(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))))
+            Ok(json!(format!(
+                "data:{mime};base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(bytes)
+            )))
         }
         // The page saved its files after a quit request: finish quitting.
         "app.quitNow" => {

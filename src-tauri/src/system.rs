@@ -13,7 +13,10 @@ pub fn set_resources(dir: PathBuf) {
 
 /// The app's Resources folder (knowledge library, icons).
 pub fn resources() -> PathBuf {
-    RESOURCES.get().cloned().unwrap_or_else(|| PathBuf::from("."))
+    RESOURCES
+        .get()
+        .cloned()
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 /// ACT_DEV or a self-test script: page logs go to the terminal.
@@ -34,7 +37,9 @@ pub fn open_url(url: &str) {
     #[cfg(target_os = "macos")]
     let _ = Command::new("open").arg(url).spawn();
     #[cfg(target_os = "windows")]
-    let _ = Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
+    let _ = Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url])
+        .spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
     let _ = Command::new("xdg-open").arg(url).spawn();
 }
@@ -44,9 +49,13 @@ pub fn reveal(path: &Path) {
     #[cfg(target_os = "macos")]
     let _ = Command::new("open").arg("-R").arg(path).spawn();
     #[cfg(target_os = "windows")]
-    let _ = Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+    let _ = Command::new("explorer")
+        .arg(format!("/select,{}", path.display()))
+        .spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = Command::new("xdg-open").arg(path.parent().unwrap_or(path)).spawn();
+    let _ = Command::new("xdg-open")
+        .arg(path.parent().unwrap_or(path))
+        .spawn();
 }
 
 pub fn home() -> PathBuf {
@@ -57,7 +66,9 @@ pub fn is_executable(path: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        path.metadata().map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+        path.metadata()
+            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
     }
     #[cfg(not(unix))]
     {
@@ -67,14 +78,18 @@ pub fn is_executable(path: &Path) -> bool {
 
 /// While one of these is alive, macOS doesn't slow ACT down in the background (App Nap). Ends when dropped.
 #[cfg(target_os = "macos")]
-pub struct Activity(objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2_foundation::NSObjectProtocol>>);
+pub struct Activity(
+    objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2_foundation::NSObjectProtocol>>,
+);
 
 #[cfg(target_os = "macos")]
 impl Activity {
     pub fn begin(reason: &str) -> Activity {
         use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
-        let token = NSProcessInfo::processInfo()
-            .beginActivityWithOptions_reason(NSActivityOptions::UserInitiatedAllowingIdleSystemSleep, &NSString::from_str(reason));
+        let token = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+            NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
+            &NSString::from_str(reason),
+        );
         Activity(token)
     }
 }

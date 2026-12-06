@@ -9,10 +9,10 @@
   let programText = '';
   let buildText = '';
   let diagnostics = [];
-  let last = null;            // summary of the last build/run for the tutor
-  let mode = 'run';           // 'run' or 'build' (Build Only)
-  let buildSteps = false;     // Preferences > Terminal: also show the compiler command, timing and exit codes
-  const stateListeners = [];  // told the error and warning counts after each build
+  let last = null; // summary of the last build/run for the tutor
+  let mode = 'run'; // 'run' or 'build' (Build Only)
+  let buildSteps = false; // Preferences > Terminal: also show the compiler command, timing and exit codes
+  const stateListeners = []; // told the error and warning counts after each build
 
   function init(el) {
     root = el;
@@ -74,7 +74,9 @@
         ACT.app.stop();
       }
     });
-    root.querySelector('.term').addEventListener('click', () => { if (running && !window.getSelection().toString()) inputEl.focus(); });
+    root.querySelector('.term').addEventListener('click', () => {
+      if (running && !window.getSelection().toString()) inputEl.focus();
+    });
 
     ACT.native.on('run.phase', (ev) => {
       if (!mine(ev.runId)) return;
@@ -95,8 +97,14 @@
       // Compiler messages always show when the build fails (that's why nothing ran); warnings after a
       // good build are in PROBLEMS, and in the terminal only with build steps on.
       if (buildText.trim() && (!ev.ok || buildSteps)) write(colorizeDiagnostics(buildText));
-      if (ev.ok && (buildSteps || mode === 'build')) write(`<span class="t-ok">Build succeeded</span><span class="t-dim">${warns ? ` with ${warns} warning${warns > 1 ? 's' : ''}` : ''}${buildSteps ? ` (${(ev.seconds || 0).toFixed(1)}s)` : ''}</span>\n`);
-      else if (!ev.ok) write(`<span class="t-err">Build failed: ${errs || 1} error${errs === 1 ? '' : 's'}${warns ? `, ${warns} warning${warns > 1 ? 's' : ''}` : ''}</span>\n`);
+      if (ev.ok && (buildSteps || mode === 'build'))
+        write(
+          `<span class="t-ok">Build succeeded</span><span class="t-dim">${warns ? ` with ${warns} warning${warns > 1 ? 's' : ''}` : ''}${buildSteps ? ` (${(ev.seconds || 0).toFixed(1)}s)` : ''}</span>\n`,
+        );
+      else if (!ev.ok)
+        write(
+          `<span class="t-err">Build failed: ${errs || 1} error${errs === 1 ? '' : 's'}${warns ? `, ${warns} warning${warns > 1 ? 's' : ''}` : ''}</span>\n`,
+        );
       renderProblems();
       ACT.editor.setDiagnostics(diagnostics);
       last = { at: Date.now(), built: ev.ok, buildOutput: buildText, diagnostics, programOutput: '', exit: null };
@@ -117,12 +125,14 @@
         if (ev.signal === 'Stopped') msg = '<span class="t-dim">Program stopped.</span>';
         else if (ev.signal) msg = `<span class="t-err">The program crashed: ${esc(ev.signal)}</span>`;
         else if (ev.code !== 0) msg = `<span class="t-warn">Program finished with exit code ${ev.code}</span>`;
-        else if (buildSteps) msg = `<span class="t-dim">Program finished (exit code 0, ${(ev.seconds || 0).toFixed(2)}s)</span>`;
+        else if (buildSteps)
+          msg = `<span class="t-dim">Program finished (exit code 0, ${(ev.seconds || 0).toFixed(2)}s)</span>`;
         else if (!programText) msg = '<span class="t-dim">(The program didn\'t print anything.)</span>';
         if (programText && !programText.endsWith('\n') && msg) write('\n');
         if (msg) write(msg + '\n');
         if (last) last.exit = { code: ev.code, signal: ev.signal || null };
-        if (ev.signal || /AddressSanitizer|runtime error:/.test(programText)) root.querySelector('[data-act="ask-error"]').hidden = false;
+        if (ev.signal || /AddressSanitizer|runtime error:/.test(programText))
+          root.querySelector('[data-act="ask-error"]').hidden = false;
       }
       if (last) last.programOutput = programText.slice(-4000);
       setRunning(false);
@@ -131,23 +141,34 @@
 
   function clean(t) {
     // Terminal line endings and color codes aren't needed here.
-    return String(t).replace(/\r\n/g, '\n').replace(/\r/g, '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+    return String(t)
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '')
+      .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
   }
 
   function colorizeDiagnostics(text) {
-    return text.split('\n').map((l) => {
-      const e = esc(l);
-      if (/: (fatal )?error:/.test(l)) return `<span class="t-err">${e}</span>`;
-      if (/: warning:/.test(l)) return `<span class="t-warn">${e}</span>`;
-      if (/: note:/.test(l)) return `<span class="t-dim">${e}</span>`;
-      return e;
-    }).join('\n') + (text.endsWith('\n') ? '' : '\n');
+    return (
+      text
+        .split('\n')
+        .map((l) => {
+          const e = esc(l);
+          if (/: (fatal )?error:/.test(l)) return `<span class="t-err">${e}</span>`;
+          if (/: warning:/.test(l)) return `<span class="t-warn">${e}</span>`;
+          if (/: note:/.test(l)) return `<span class="t-dim">${e}</span>`;
+          return e;
+        })
+        .join('\n') + (text.endsWith('\n') ? '' : '\n')
+    );
   }
 
   function write(html) {
-    const atBottom = termEl.parentElement.scrollHeight - termEl.parentElement.scrollTop - termEl.parentElement.clientHeight < 40;
+    const atBottom =
+      termEl.parentElement.scrollHeight - termEl.parentElement.scrollTop - termEl.parentElement.clientHeight < 40;
     termEl.insertAdjacentHTML('beforeend', html);
-    if (termEl.childNodes.length > 4000) { while (termEl.childNodes.length > 3000) termEl.removeChild(termEl.firstChild); }
+    if (termEl.childNodes.length > 4000) {
+      while (termEl.childNodes.length > 3000) termEl.removeChild(termEl.firstChild);
+    }
     if (atBottom) termEl.parentElement.scrollTop = termEl.parentElement.scrollHeight;
   }
 
@@ -156,25 +177,34 @@
     const warns = diagnostics.filter((d) => d.severity === 'warning').length;
     badgeEl.hidden = !(errs + warns);
     badgeEl.textContent = errs + warns;
-    if (!diagnostics.length) { problemsEl.innerHTML = '<div class="p-empty">No problems have been detected.</div>'; }
-    else {
-      problemsEl.innerHTML = diagnostics.map((d, i) => `
+    if (!diagnostics.length) {
+      problemsEl.innerHTML = '<div class="p-empty">No problems have been detected.</div>';
+    } else {
+      problemsEl.innerHTML = diagnostics
+        .map(
+          (d, i) => `
         <div class="p-row p-${d.severity}" data-i="${i}">
           <span class="p-icon">${d.severity === 'error' ? '⊗' : d.severity === 'warning' ? '⚠' : 'ⓘ'}</span>
           <span class="p-msg">${esc(d.message)}</span>
           <span class="p-loc">${esc(d.file)} [Ln ${d.line}, Col ${d.column}]</span>
-        </div>`).join('');
-      problemsEl.querySelectorAll('.p-row').forEach((r) => r.addEventListener('click', () => {
-        const d = diagnostics[+r.dataset.i];
-        ACT.editor.revealLine(d.file, d.line, d.column);
-      }));
+        </div>`,
+        )
+        .join('');
+      problemsEl.querySelectorAll('.p-row').forEach((r) =>
+        r.addEventListener('click', () => {
+          const d = diagnostics[+r.dataset.i];
+          ACT.editor.revealLine(d.file, d.line, d.column);
+        }),
+      );
     }
     stateListeners.forEach((fn) => fn({ errors: errs, warnings: warns }));
   }
 
   function show(tab) {
     tabsEl.querySelectorAll('.ptab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
-    root.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== tab; });
+    root.querySelectorAll('[data-view]').forEach((v) => {
+      v.hidden = v.dataset.view !== tab;
+    });
     root.querySelector('[data-act="clear"]').hidden = tab === 'console';
   }
 
@@ -193,32 +223,50 @@
   function fitScene() {
     if (!root) return;
     const scene = root.querySelector('.out-scene');
-    if (scene.hidden) { root.style.height = ''; scene.style.width = ''; return; }
+    if (scene.hidden) {
+      root.style.height = '';
+      scene.style.width = '';
+      return;
+    }
     const right = root.parentElement;
     const ws = document.getElementById('workspace');
     const pct = parseFloat(getComputedStyle(ws).getPropertyValue('--out-h')) || 50;
-    const want = right.clientHeight * pct / 100;
+    const want = (right.clientHeight * pct) / 100;
     const head = scene.querySelector('.panel-tabs').offsetHeight || 35;
     const dpr = window.devicePixelRatio || 1;
     const outW = root.clientWidth;
     const maxW = Math.max(128, Math.min(outW * 0.62, outW - 220));
-    let k = Math.max(1, Math.floor(Math.min((want - head) * dpr / 192, maxW * dpr / 256)));
-    while (k > 1 && head + (192 * k) / dpr > right.clientHeight - 164) k--;   // leave room for the chat
+    let k = Math.max(1, Math.floor(Math.min(((want - head) * dpr) / 192, (maxW * dpr) / 256)));
+    while (k > 1 && head + (192 * k) / dpr > right.clientHeight - 164) k--; // leave room for the chat
     root.style.height = `${head + (192 * k) / dpr}px`;
     scene.style.width = `${(256 * k) / dpr}px`;
   }
 
-  function configure(o) { if ('buildSteps' in o) buildSteps = !!o.buildSteps; }
+  function configure(o) {
+    if ('buildSteps' in o) buildSteps = !!o.buildSteps;
+  }
 
   function clear() {
     termEl.innerHTML = '';
-    if (!running) { programText = ''; }
+    if (!running) {
+      programText = '';
+    }
   }
 
   // The console screen tab for the Genesis and NES tracks ('genesis', 'nes' or null for none).
   const CONSOLES = {
-    genesis: { tab: 'GENESIS', title: 'Genesis preview', body: 'The built-in assembler and Genesis emulator come in a later version of ACT.', aspect: '320 / 224' },
-    nes: { tab: 'NES', title: 'NES preview', body: 'The built-in assembler (ca65) and NES emulator come in a later version of ACT.', aspect: '256 / 240' },
+    genesis: {
+      tab: 'GENESIS',
+      title: 'Genesis preview',
+      body: 'The built-in assembler and Genesis emulator come in a later version of ACT.',
+      aspect: '320 / 224',
+    },
+    nes: {
+      tab: 'NES',
+      title: 'NES preview',
+      body: 'The built-in assembler (ca65) and NES emulator come in a later version of ACT.',
+      aspect: '256 / 240',
+    },
   };
   function setConsole(kind) {
     const c = CONSOLES[kind];
@@ -290,17 +338,35 @@
       if (last.exit) {
         parts.push(last.exit.signal ? `Program CRASHED: ${last.exit.signal}` : `Program exit code: ${last.exit.code}`);
       } else if (running) parts.push('Program is still running.');
-      parts.push('Terminal output (program output and anything typed, as it appeared):\n' + (last.programOutput || programText || '(none)').slice(-3000));
+      parts.push(
+        'Terminal output (program output and anything typed, as it appeared):\n' +
+          (last.programOutput || programText || '(none)').slice(-3000),
+      );
     }
     return parts.join('\n');
   }
 
   // run.start's reply: the id of the run this page started (unless its first event already said so).
-  function setRunId(id) { if (runId == null) runId = id; }
+  function setRunId(id) {
+    if (runId == null) runId = id;
+  }
 
   ACT.output = {
-    init, show, clear, setScene, begin, setRunId, failStart, setConsole, reset, fitScene, configure, summary,
+    init,
+    show,
+    clear,
+    setScene,
+    begin,
+    setRunId,
+    failStart,
+    setConsole,
+    reset,
+    fitScene,
+    configure,
+    summary,
     onState: (fn) => stateListeners.push(fn),
-    get running() { return running; },
+    get running() {
+      return running;
+    },
   };
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));

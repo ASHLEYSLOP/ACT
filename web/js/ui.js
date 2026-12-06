@@ -25,8 +25,15 @@
       };
       const answer = (yes) => done(field ? (yes ? field.value : null) : yes);
       const onKey = (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); answer(false); }
-        else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); answer(true); }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          answer(false);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          answer(true);
+        }
       };
       document.addEventListener('keydown', onKey, true);
       root.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => answer(b.dataset.v === 'ok')));
@@ -40,4 +47,4 @@
     confirm: (message, opts) => open(Object.assign({ message, ok: 'OK', cancel: 'Cancel' }, opts || {})),
     prompt: (message, value) => open({ message, input: value || '', ok: 'OK', cancel: 'Cancel' }),
   };
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));

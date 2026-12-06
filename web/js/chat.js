@@ -14,18 +14,21 @@
   let resolved = {};
 
   function pretty(full) {
-    const parts = String(full).replace(/^claude-/, '').replace(/-\d{8}$/, '').split('-');
+    const parts = String(full)
+      .replace(/^claude-/, '')
+      .replace(/-\d{8}$/, '')
+      .split('-');
     const fam = parts.shift() || '';
     return fam.charAt(0).toUpperCase() + fam.slice(1) + (parts.length ? ' ' + parts.join('.') : '');
   }
   const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
   let root, listEl, inputEl, sendBtn, stopBtn, modelSel, effortSel, statusEl, bannerEl;
-  let track = null;          // the open track: { id }
+  let track = null; // the open track: { id }
   let messages = [];
-  let busy = null;           // the reply on its way: { id, msg, prompt, opts, attempts }
-  let lastFailed = null;     // the last request that failed (its error message has a Retry button)
-  let tw = null;             // the typewriter printing the latest reply (character mode)
+  let busy = null; // the reply on its way: { id, msg, prompt, opts, attempts }
+  let lastFailed = null; // the last request that failed (its error message has a Retry button)
+  let tw = null; // the typewriter printing the latest reply (character mode)
   let monaco = null;
 
   // ---------- parsing the tutor's markup ----------
@@ -63,7 +66,19 @@
       const lang = info.split(/\s+/)[0] || '';
       const attrs = parseAttrs(info.slice(lang.length));
       if (attrs.file) {
-        found.push({ index: m.index, length: m[0].length, action: { type: 'code', lang, file: attrs.file, apply: attrs.apply || '', lines: attrs.lines, after: attrs.after, text: m[2] } });
+        found.push({
+          index: m.index,
+          length: m[0].length,
+          action: {
+            type: 'code',
+            lang,
+            file: attrs.file,
+            apply: attrs.apply || '',
+            lines: attrs.lines,
+            after: attrs.after,
+            text: m[2],
+          },
+        });
       }
     }
     const tagRe = /<act:([\w-]+)((?:\s+[\w-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'\/>]+))*)\s*\/?>(?:\s*<\/act:\1>)?/g;
@@ -85,7 +100,8 @@
     if (tail) {
       const lang = tail.info.split(/\s+/)[0] || '';
       const attrs = parseAttrs(tail.info.slice(lang.length));
-      if (attrs.file) segs.push({ type: 'action', action: { type: 'code', lang, file: attrs.file, text: tail.code, writing: true } });
+      if (attrs.file)
+        segs.push({ type: 'action', action: { type: 'code', lang, file: attrs.file, text: tail.code, writing: true } });
       else segs.push({ type: 'md', text: '```' + tail.info + '\n' + tail.code + '\n```' });
     }
     return segs;
@@ -101,7 +117,9 @@
       gfm: true,
       breaks: true,
       renderer: {
-        html(html) { return esc(html); },
+        html(html) {
+          return esc(html);
+        },
         code(code, info) {
           const lang = String(info || '').split(/\s+/)[0];
           return `<pre class="snippet"><div class="snippet-lang">${esc(lang || 'text')}</div><code data-lang="${esc(lang)}">${esc(code)}</code></pre>`;
@@ -125,7 +143,12 @@
       const lang = ACT.languages.languageForFence(c.dataset.lang);
       c.dataset.colored = '1';
       if (!lang) return;
-      monaco.editor.colorize(c.textContent, lang, { tabSize: 4 }).then((html) => { c.innerHTML = html; }).catch(() => {});
+      monaco.editor
+        .colorize(c.textContent, lang, { tabSize: 4 })
+        .then((html) => {
+          c.innerHTML = html;
+        })
+        .catch(() => {});
     });
   }
 
@@ -160,7 +183,10 @@
     bannerEl = root.querySelector('.chat-banner');
 
     inputEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        submit();
+      }
     });
     inputEl.addEventListener('input', grow);
     sendBtn.addEventListener('click', submit);
@@ -171,18 +197,40 @@
 
     listEl.addEventListener('click', (e) => {
       // Clicking the reply that's being typed shows the rest at once, like a visual novel.
-      if (tw && !tw.done && !e.target.closest('button, a, [data-do]') && e.target.closest(`[data-mid="${tw.msgId}"]`)) { tw.skip(); return; }
+      if (tw && !tw.done && !e.target.closest('button, a, [data-do]') && e.target.closest(`[data-mid="${tw.msgId}"]`)) {
+        tw.skip();
+        return;
+      }
       const a = e.target.closest('a[data-href]');
-      if (a) { e.preventDefault(); ACT.native.call('app.openURL', { url: a.dataset.href }); return; }
+      if (a) {
+        e.preventDefault();
+        ACT.native.call('app.openURL', { url: a.dataset.href });
+        return;
+      }
       const btn = e.target.closest('[data-do]');
       if (btn) handleButton(btn);
     });
 
-    ACT.native.on('tutor.delta', (ev) => { if (busy && ev.id === busy.id) { busy.msg.text = ev.text; renderStreaming(); setStatus('writing'); ACT.scene.activity(); } });
-    ACT.native.on('tutor.status', (ev) => { if (busy && ev.id === busy.id) setStatus(ev.status); });
-    ACT.native.on('tutor.tool', (ev) => { if (busy && ev.id === busy.id) setStatus('tool', ev); });
-    ACT.native.on('tutor.done', (ev) => { if (busy && ev.id === busy.id) finish(ev); });
-    ACT.native.on('tutor.error', (ev) => { if (busy && ev.id === busy.id) fail(ev); });
+    ACT.native.on('tutor.delta', (ev) => {
+      if (busy && ev.id === busy.id) {
+        busy.msg.text = ev.text;
+        renderStreaming();
+        setStatus('writing');
+        ACT.scene.activity();
+      }
+    });
+    ACT.native.on('tutor.status', (ev) => {
+      if (busy && ev.id === busy.id) setStatus(ev.status);
+    });
+    ACT.native.on('tutor.tool', (ev) => {
+      if (busy && ev.id === busy.id) setStatus('tool', ev);
+    });
+    ACT.native.on('tutor.done', (ev) => {
+      if (busy && ev.id === busy.id) finish(ev);
+    });
+    ACT.native.on('tutor.error', (ev) => {
+      if (busy && ev.id === busy.id) fail(ev);
+    });
   }
 
   function grow() {
@@ -210,7 +258,10 @@
   }
 
   function load(t, msgs) {
-    if (tw) { tw.cancel(); tw = null; }
+    if (tw) {
+      tw.cancel();
+      tw = null;
+    }
     track = t;
     messages = msgs || [];
     busy = null;
@@ -221,7 +272,8 @@
 
   function renderAll() {
     listEl.innerHTML = '';
-    if (!messages.length) listEl.innerHTML = '<div class="chat-empty">Your tutor will say hello when the lesson starts.</div>';
+    if (!messages.length)
+      listEl.innerHTML = '<div class="chat-empty">Your tutor will say hello when the lesson starts.</div>';
     for (const msg of messages) listEl.appendChild(renderMessage(msg));
     if (tw && !tw.done) {
       const el = listEl.querySelector(`[data-mid="${tw.msgId}"]`);
@@ -258,7 +310,7 @@
   // Avatars: yours (picture, or the first letter of your name, or U) and the tutor's
   // (the character's face, or T for the plain tutor).
   function userAvatar() {
-    const u = (ACT.app.settings().user) || {};
+    const u = ACT.app.settings().user || {};
     if (u.avatar) return `<div class="avatar user-av"><img src="${u.avatar}" alt=""></div>`;
     return `<div class="avatar user-av">${esc(((u.name || '').trim()[0] || 'U').toUpperCase())}</div>`;
   }
@@ -276,7 +328,9 @@
   // Emotes, sound cues and other invisible actions become hidden markers. One that sits inside a
   // sentence stays inside its paragraph (as a placeholder through markdown), so it doesn't split it.
   const KNOWN = new Set(['code', 'highlight', 'run', 'lesson', 'complete', 'add-lesson', 'emote', 'sfx']);
-  function isMarker(a) { return a.type === 'emote' || a.type === 'sfx' || (a.type === 'highlight' && a.clear) || !KNOWN.has(a.type); }
+  function isMarker(a) {
+    return a.type === 'emote' || a.type === 'sfx' || (a.type === 'highlight' && a.clear) || !KNOWN.has(a.type);
+  }
 
   function renderTutorBody(msg, streaming) {
     const segs = parse(msg.text, streaming);
@@ -284,19 +338,29 @@
     let buf = '';
     const marks = [];
     const flush = () => {
-      if (buf.trim().replace(/\uE000\d+\uE001/g, '')) html += md(buf).replace(/\uE000(\d+)\uE001/g, (_, k) => marks[+k]);
+      if (buf.trim().replace(/\uE000\d+\uE001/g, ''))
+        html += md(buf).replace(/\uE000(\d+)\uE001/g, (_, k) => marks[+k]);
       else html += (buf.match(/\uE000\d+\uE001/g) || []).map((ph) => marks[+ph.slice(1, -1)]).join('');
       buf = '';
     };
     let i = 0;
     segs.forEach((s, si) => {
-      if (s.type === 'md') { buf += s.text; return; }
+      if (s.type === 'md') {
+        buf += s.text;
+        return;
+      }
       const idx = i++;
       const out = renderAction(s.action, msg, idx, streaming);
       if (isMarker(s.action)) {
         const next = segs[si + 1];
         const alone = /(^|\n)[ \t]*$/.test(buf) && (!next || next.type === 'action' || /^[ \t]*(\n|$)/.test(next.text));
-        if (alone) { flush(); html += out; } else { marks.push(out); buf += `\uE000${marks.length - 1}\uE001`; }
+        if (alone) {
+          flush();
+          html += out;
+        } else {
+          marks.push(out);
+          buf += `\uE000${marks.length - 1}\uE001`;
+        }
         return;
       }
       flush();
@@ -320,7 +384,8 @@
         let state;
         if (a.writing || streaming) state = '<span class="cc-state writing">writing…</span>';
         else if (st.applied) state = `<span class="cc-state ok">✓ In the editor</span>`;
-        else state = `<button class="cc-apply" data-do="apply" data-mid="${msg.id}" data-idx="${idx}">Apply to ${esc(a.file)}</button>`;
+        else
+          state = `<button class="cc-apply" data-do="apply" data-mid="${msg.id}" data-idx="${idx}">Apply to ${esc(a.file)}</button>`;
         return `<div class="codecard ${lines > 14 ? 'long' : ''}" data-act="${idx}">
           <div class="cc-head"><span class="cc-file">${esc(a.file)}</span><span class="cc-where">${where}</span><span class="chat-spacer"></span>${state}
           <button class="cc-copy" data-do="copy" data-mid="${msg.id}" data-idx="${idx}">⧉</button></div>
@@ -353,12 +418,17 @@
   const DOTS = '<span class="typing"><i></i><i></i><i></i></span>';
 
   // With a tutor character, replies print at visual-novel pace with voice blips (typewriter.js).
-  function useTypewriter() { return !!ACT.app.character() && ACT.scene.typingOn(); }
+  function useTypewriter() {
+    return !!ACT.app.character() && ACT.scene.typingOn();
+  }
 
   function renderStreaming() {
     const msg = busy.msg;
     let el = listEl.querySelector(`[data-mid="${msg.id}"]`);
-    if (!el) { el = renderMessage(msg); listEl.appendChild(el); }
+    if (!el) {
+      el = renderMessage(msg);
+      listEl.appendChild(el);
+    }
     const bubble = el.querySelector('.bubble');
     if (useTypewriter()) {
       if (!tw || tw.msgId !== msg.id) startTypewriter(msg, bubble);
@@ -382,7 +452,10 @@
       bubble,
       voice: c ? c.voice : 'female',
       onTalk: (on) => ACT.scene.talk(on),
-      onEvent: (ev) => { if (ev.type === 'emote') ACT.scene.emote(ev.name); else if (ev.type === 'sfx') ACT.scene.sfx(ev.name); },
+      onEvent: (ev) => {
+        if (ev.type === 'emote') ACT.scene.emote(ev.name);
+        else if (ev.type === 'sfx') ACT.scene.sfx(ev.name);
+      },
       onProgress: () => scrollDown(),
       onAction: async (idx) => {
         const a = (parse(msg.text, false).filter((s) => s.type === 'action')[idx] || {}).action;
@@ -390,7 +463,10 @@
         msg.actions = msg.actions || [];
         msg.actions[idx] = await runAction(a);
         const t = tw;
-        if (t && t.msgId === msg.id) { t.update(renderTutorBody(msg, false), true, t.runActions); colorize(bubble); }
+        if (t && t.msgId === msg.id) {
+          t.update(renderTutorBody(msg, false), true, t.runActions);
+          colorize(bubble);
+        }
         ACT.app.saveChat(messages);
       },
       onDone: () => {
@@ -410,7 +486,9 @@
   }
 
   // Shows the rest of the reply being typed (and carries out its remaining actions).
-  async function skipTyping() { if (tw && !tw.done) await tw.skip(); }
+  async function skipTyping() {
+    if (tw && !tw.done) await tw.skip();
+  }
 
   function scrollDown(force) {
     const near = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 120;
@@ -418,7 +496,10 @@
   }
 
   function setStatus(kind, ev) {
-    if (!busy) { statusEl.hidden = true; return; }
+    if (!busy) {
+      statusEl.hidden = true;
+      return;
+    }
     let t = 'Tutor is typing';
     if (kind === 'thinking') t = 'Tutor is thinking';
     if (kind === 'tool') {
@@ -463,7 +544,9 @@
     return msg;
   }
 
-  function note(text) { return addMessage({ role: 'note', text }); }
+  function note(text) {
+    return addMessage({ role: 'note', text });
+  }
 
   // Sends a message to the tutor. opts.appMessage: it comes from ACT, not the learner (marked [ACT]);
   // opts.note: show this note in the chat instead of the message.
@@ -480,7 +563,11 @@
 
   async function request(prompt, opts) {
     const st = ACT.app.trackState();
-    if (!st.sessionId) { st.sessionId = ACT.util.uuid(); st.sessionStarted = false; await ACT.app.saveState(); }
+    if (!st.sessionId) {
+      st.sessionId = ACT.util.uuid();
+      st.sessionStarted = false;
+      await ACT.app.saveState();
+    }
     const key = ACT.app.personaKey();
     if ((st.personaKey || 'none') !== key) {
       if (st.sessionStarted) {
@@ -492,7 +579,7 @@
       await ACT.app.saveState();
     }
     const msg = { role: 'tutor', id: ACT.util.uuid(), at: Date.now(), text: '', lesson: ACT.app.currentLessonId() };
-    busy = { id: ACT.util.uuid(), msg, prompt, opts, attempts: (opts.attempts || 0) };
+    busy = { id: ACT.util.uuid(), msg, prompt, opts, attempts: opts.attempts || 0 };
     updateButtons();
     setStatus('thinking');
     renderStreaming();
@@ -528,7 +615,10 @@
     }
     if (ev.stopped) msg.text += msg.text ? '\n\n_(stopped)_' : '_(stopped)_';
     const st = ACT.app.trackState();
-    if (!ev.stopped || msg.text) { st.sessionStarted = true; await ACT.app.saveState(); }
+    if (!ev.stopped || msg.text) {
+      st.sessionStarted = true;
+      await ACT.app.saveState();
+    }
     msg.actions = [];
     messages.push(msg);
     if (tw && tw.msgId === msg.id) {
@@ -551,7 +641,8 @@
     if (!ev.stopped) await runActions(msg);
     const el = listEl.querySelector(`[data-mid="${msg.id}"]`);
     const fresh = renderMessage(msg);
-    if (el) el.replaceWith(fresh); else listEl.appendChild(fresh);
+    if (el) el.replaceWith(fresh);
+    else listEl.appendChild(fresh);
     colorize(fresh);
     scrollDown();
     ACT.app.saveChat(messages);
@@ -569,7 +660,10 @@
     try {
       if (a.type === 'code') {
         const auto = a.apply ? a.apply === 'auto' : ACT.app.fileIsEmpty(a.file);
-        if (auto) { ACT.app.applyCode(a); rec.applied = true; }
+        if (auto) {
+          ACT.app.applyCode(a);
+          rec.applied = true;
+        }
       } else if (a.type === 'highlight') {
         if (a.clear) ACT.editor.clearHighlights(a.file);
         else ACT.editor.highlight(a);
@@ -582,14 +676,20 @@
       } else if (a.type === 'add-lesson') {
         await ACT.app.addLesson(a);
       }
-    } catch (e) { console.error(e); rec.error = String(e); }
+    } catch (e) {
+      console.error(e);
+      rec.error = String(e);
+    }
     return rec;
   }
 
   function fail(ev) {
     const b = busy;
     busy = null;
-    if (tw && b && tw.msgId === b.msg.id) { tw.cancel(); tw = null; }
+    if (tw && b && tw.msgId === b.msg.id) {
+      tw.cancel();
+      tw = null;
+    }
     updateButtons();
     statusEl.hidden = true;
     const st = ACT.app.trackState();
@@ -629,8 +729,11 @@
   function recap() {
     const recent = messages.filter((m) => m.role === 'user' || m.role === 'tutor').slice(-16);
     if (!recent.length) return '';
-    return '[ACT] (The conversation so far, carried over from an earlier session:)\n' +
-      recent.map((m) => `${m.role === 'user' ? 'Learner' : 'Tutor'}: ${String(m.text).slice(0, 1500)}`).join('\n\n') + '\n\n';
+    return (
+      '[ACT] (The conversation so far, carried over from an earlier session:)\n' +
+      recent.map((m) => `${m.role === 'user' ? 'Learner' : 'Tutor'}: ${String(m.text).slice(0, 1500)}`).join('\n\n') +
+      '\n\n'
+    );
   }
 
   function handleButton(btn) {
@@ -675,7 +778,13 @@
 
   async function fresh() {
     if (busy) return;
-    if (!(await ACT.ui.confirm('Start a fresh conversation with the tutor? Your lessons and code stay; the tutor forgets this chat.', { ok: 'Start Fresh' }))) return;
+    if (
+      !(await ACT.ui.confirm(
+        'Start a fresh conversation with the tutor? Your lessons and code stay; the tutor forgets this chat.',
+        { ok: 'Start Fresh' },
+      ))
+    )
+      return;
     const st = ACT.app.trackState();
     st.sessionId = ACT.util.uuid();
     st.sessionStarted = false;
@@ -691,8 +800,21 @@
   }
 
   ACT.chat = {
-    init, load, send, note, banner, prefill, setSettings, modelName, refresh, skipTyping,
-    get busy() { return !!busy; },
-    get typing() { return !!tw && !tw.done; },
+    init,
+    load,
+    send,
+    note,
+    banner,
+    prefill,
+    setSettings,
+    modelName,
+    refresh,
+    skipTyping,
+    get busy() {
+      return !!busy;
+    },
+    get typing() {
+      return !!tw && !tw.done;
+    },
   };
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));
