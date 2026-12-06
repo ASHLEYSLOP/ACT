@@ -34,7 +34,10 @@
   let trackId = null;
   let state = null; // tracks/<id>/state.json
   let lessons = []; // roadmap + added lessons, numbered
-  let lessonId = null;
+  let lessonId = null; // set only once that lesson's files are in the editor (audit ACT-F05)
+  // Counts lesson and course switches. A switch that's still loading stops when a newer one has
+  // started, so it never puts its files or state over the newer one's.
+  let switchSeq = 0;
   let saveTimer = null;
   let savedText = {}; // the open lesson's files as last loaded or saved; only changed ones are written
   let claude = { found: null };
@@ -107,7 +110,7 @@
     ACT.editor.on('tabs', () => {
       setTitle();
       renderStatus();
-      if (state) state.openFile[lessonId] = ACT.editor.active;
+      if (state && lessonId) state.openFile[lessonId] = ACT.editor.active;
     });
     ACT.output.onState((counts) => {
       problems = counts;
@@ -254,6 +257,8 @@
   async function showHome() {
     await ACT.chat.skipTyping();
     if (trackId) await saveNow();
+    switchSeq++;
+    ACT.chat.leave();
     ACT.select.hide();
     ACT.scene.setCharacter(null);
     document.body.classList.add('at-home');
@@ -305,14 +310,22 @@
   }
 
   async function openTrack(id, choice) {
-    trackId = id;
-    state = (await ACT.store.readJSON(`tracks/${id}/state.json`, null)) || {
+    const token = ++switchSeq;
+    // A reply still arriving for the course you were in carries on in the background (ACT-F03), and
+    // nothing is saved into a lesson until the new course's lesson has loaded.
+    ACT.chat.leave();
+    lessonId = null;
+    await ACT.chat.flushAway();
+    const st = (await ACT.store.readJSON(`tracks/${id}/state.json`, null)) || {
       current: null,
       started: {},
       done: {},
       added: [],
       openFile: {},
     };
+    if (token !== switchSeq) return;
+    trackId = id;
+    state = st;
     if (choice) state.character = choice;
     state.started = state.started || {};
     state.done = state.done || {};
@@ -349,12 +362,12 @@
       ACT.sound.play('scenechange', { volume: 0.6 });
     }
     const chat = await ACT.store.readJSON(`tracks/${id}/chat.json`, []);
+    if (token !== switchSeq) return;
     ACT.chat.load({ id }, chat);
     ACT.chat.refresh();
     renderClaudeBanner();
     saveSettings({ lastTrack: id });
     const target = state.current && lessons.some((l) => l.id === state.current) ? state.current : lessons[0].id;
-    lessonId = null;
     await switchLesson(target, { opening: true });
   }
 
@@ -388,12 +401,18 @@
     const lesson = lessonById(id);
     if (!lesson) return;
     if (lessonId === id && !opts.opening) return;
+    const token = ++switchSeq;
     if (lessonId) await saveNow();
-    const firstTime = !state.started[id];
+    if (token !== switchSeq) return;
+    const files = await loadLessonFiles(id);
+    if (token !== switchSeq) return;
+    // From here on nothing waits until the editor holds the new lesson, so a save always writes a
+    // lesson's own files into its own folder.
+    // A new lesson counts as started now, unless the tutor is to introduce it: then once it does.
+    const greeting = !state.started[id] && !opts.fromTutor && claude.found !== false;
     lessonId = id;
     state.current = id;
-    state.started[id] = true;
-    const files = await loadLessonFiles(id);
+    if (!greeting) state.started[id] = true;
     savedText = Object.fromEntries(files.map((f) => [f.name, f.text]));
     ACT.editor.load(files, state.openFile[id], TRACKS[trackId].lang, TRACKS[trackId].file);
     ACT.editor.clearHighlights();
@@ -414,15 +433,27 @@
     await saveState();
     if (!files.length) await saveNow();
     if (opts.fromTutor) return;
-    const label = `Lesson ${lesson.number}: ${lesson.title}`;
-    if (firstTime && claude.found !== false) {
-      ACT.chat.send(
+    if (greeting) greet(lesson);
+    else if (!opts.opening) ACT.chat.note(`Switched to Lesson ${lesson.number}: ${lesson.title}`);
+  }
+
+  // The tutor introduces a lesson the first time you open it. If it's still answering or typing
+  // something else, the introduction comes once it's free, if you're still in the lesson; the lesson
+  // counts as started only once it's sent, so leaving first means it comes on your next visit (ACT-F04).
+  function greet(lesson) {
+    const course = trackId;
+    ACT.chat.whenFree(async () => {
+      if (trackId !== course || lessonId !== lesson.id || state.started[lesson.id]) return;
+      const sent = await ACT.chat.send(
         `The learner just opened lesson ${lesson.number} "${lesson.title}" (${lesson.id}) for the first time. Start teaching it.`,
-        { appMessage: true, note: `Started ${label}` },
+        { appMessage: true, note: `Started Lesson ${lesson.number}: ${lesson.title}` },
       );
-    } else if (!opts.opening) {
-      ACT.chat.note(`Switched to ${label}`);
-    }
+      if (sent && trackId === course) {
+        state.started[lesson.id] = true;
+        renderRail();
+        await saveState();
+      }
+    });
   }
 
   async function completeLesson(id) {
@@ -511,18 +542,40 @@
   }
 
   let chatTimer = null;
+  let chatWrite = null; // the chat save waiting for its timer
   function saveChat(messages) {
     if (!trackId) return;
     const id = trackId;
     clearTimeout(chatTimer);
-    chatTimer = setTimeout(
-      () =>
-        ACT.store.writeJSON(
-          `tracks/${id}/chat.json`,
-          messages.filter((m) => m.role !== 'error'),
-        ),
-      300,
-    );
+    chatWrite = () =>
+      ACT.store.writeJSON(
+        `tracks/${id}/chat.json`,
+        messages.filter((m) => m.role !== 'error'),
+      );
+    chatTimer = setTimeout(flushChat, 300);
+  }
+
+  // Writes the waiting chat save now.
+  function flushChat() {
+    clearTimeout(chatTimer);
+    const w = chatWrite;
+    chatWrite = null;
+    return w ? w() : Promise.resolve();
+  }
+
+  // A reply that finished after you left its course (audit ACT-F03): it's added to that course's chat,
+  // its Claude conversation counts as started, and lessons it marked finished are recorded.
+  async function saveAwayReply(id, msg, { started, done }) {
+    await flushChat();
+    const chat = await ACT.store.readJSON(`tracks/${id}/chat.json`, []);
+    chat.push(msg);
+    await ACT.store.writeJSON(`tracks/${id}/chat.json`, chat);
+    const st = await ACT.store.readJSON(`tracks/${id}/state.json`, null);
+    if (!st) return;
+    if (started) st.sessionStarted = true;
+    st.done = st.done || {};
+    for (const l of done) if (!st.done[l]) st.done[l] = new Date().toISOString();
+    await ACT.store.writeJSON(`tracks/${id}/state.json`, st);
   }
 
   function validName(n) {
@@ -827,6 +880,8 @@
     addLesson,
     lessonById,
     currentLessonId,
+    currentTrackId: () => trackId,
+    saveAwayReply,
     trackState,
     saveState,
     saveChat,
