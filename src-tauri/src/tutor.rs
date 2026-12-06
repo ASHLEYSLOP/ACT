@@ -198,6 +198,9 @@ pub fn send(id: String, args: Map<String, Value>) -> Result<(), String> {
     Ok(())
 }
 
+/// Stop sends SIGKILL. SIGINT isn't enough: `claude -p` ignores it mid-reply (checked with Claude Code
+/// 2.1.284, which finished the reply 27 s later), and after a SIGKILL the conversation still resumes;
+/// the unfinished reply just isn't kept in it (audit question 7).
 pub fn stop(id: &str) {
     STOPPED.lock().unwrap().insert(id.to_string());
     let p = PROCESSES.lock().unwrap().get(id).cloned();
