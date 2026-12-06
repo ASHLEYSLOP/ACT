@@ -8,7 +8,7 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::fs;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -126,15 +126,15 @@ pub fn start(
     fs::create_dir_all(&src).map_err(|e| e.to_string())?;
     let mut sources = vec![];
     for (name, text) in files {
-        let clean = Path::new(name)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("")
-            .to_string();
-        if clean.is_empty() || clean.starts_with('.') {
+        // Each file keeps its place in the lesson's folders (src/player.c), so includes find it.
+        let Some(clean) = lesson_path(name) else {
             continue;
+        };
+        let dest = src.join(&clean);
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        fs::write(src.join(&clean), text.as_str().unwrap_or("")).map_err(|e| e.to_string())?;
+        fs::write(dest, text.as_str().unwrap_or("")).map_err(|e| e.to_string())?;
         let ext = Path::new(&clean)
             .extension()
             .and_then(|e| e.to_str())
@@ -154,6 +154,17 @@ pub fn start(
     let then_run = mode == "run";
     thread::spawn(move || build(id, &clang, &lang, &src, &sources, &exe, then_run));
     Ok(id)
+}
+
+/// A lesson file's path inside its lesson (`main.c`, `res/sprites.res`), or None for one that could
+/// leave the build folder or be hidden: the page checks names too, but this is where files are written.
+fn lesson_path(name: &str) -> Option<String> {
+    let parts: Vec<&str> = name.split('/').collect();
+    let fine = parts.len() <= 4
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && !p.starts_with('.') && !p.contains('\\') && !p.contains(':'));
+    fine.then(|| parts.join("/"))
 }
 
 fn build(
@@ -195,6 +206,8 @@ fn build(
         "-fno-color-diagnostics",
         "-fsanitize=undefined",
         "-fno-omit-frame-pointer",
+        // #include "inc/player.h" works from a file in any of the lesson's folders.
+        "-I.",
         "-o",
     ] {
         args.push(a.into());
@@ -222,7 +235,7 @@ fn build(
     emit(
         id,
         "run.built",
-        json!({ "ok": ok, "output": text, "diagnostics": parse_diagnostics(&text), "seconds": t0.elapsed().as_secs_f64() }),
+        json!({ "ok": ok, "output": text, "diagnostics": parse_diagnostics(&text, dir), "seconds": t0.elapsed().as_secs_f64() }),
     );
     if !ok {
         emit(
@@ -253,8 +266,8 @@ fn emit_stopped(id: u64) {
     );
 }
 
-/// clang's `file:line:col: error: message` lines.
-pub fn parse_diagnostics(text: &str) -> Vec<Value> {
+/// clang's `file:line:col: error: message` lines. `dir` is the folder clang ran in.
+pub fn parse_diagnostics(text: &str, dir: &Path) -> Vec<Value> {
     static RE: OnceLock<Option<Regex>> = OnceLock::new();
     let Some(re) = RE
         .get_or_init(|| {
@@ -266,7 +279,7 @@ pub fn parse_diagnostics(text: &str) -> Vec<Value> {
     };
     re.captures_iter(text)
         .map(|c| {
-            let file = Path::new(&c[1]).file_name().and_then(|n| n.to_str()).unwrap_or(&c[1]).to_string();
+            let file = diagnostic_file(&c[1], dir);
             let sev = if &c[4] == "fatal error" { "error" } else { &c[4] };
             json!({
                 "file": file, "line": c[2].parse::<u64>().unwrap_or(1), "column": c[3].parse::<u64>().unwrap_or(1),
@@ -274,6 +287,38 @@ pub fn parse_diagnostics(text: &str) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+/// The file a diagnostic is about: a lesson file's path (`src/player.c`, as the editor names it) when
+/// it's one of the lesson's, or just its name (`stdio.h`) when it isn't.
+fn diagnostic_file(raw: &str, dir: &Path) -> String {
+    let p = Path::new(raw);
+    let inside = if p.is_absolute() {
+        p.strip_prefix(dir).ok()
+    } else {
+        Some(p)
+    };
+    let mut parts: Vec<&str> = vec![];
+    let mut lesson = inside.is_some();
+    for c in inside.map(Path::components).into_iter().flatten() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir if parts.pop().is_some() => {}
+            Component::Normal(s) => match s.to_str() {
+                Some(s) => parts.push(s),
+                None => lesson = false,
+            },
+            // Above the folder clang ran in, or the root of the disk: not one of the lesson's files.
+            _ => lesson = false,
+        }
+    }
+    if lesson && !parts.is_empty() {
+        return parts.join("/");
+    }
+    p.file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(raw)
+        .to_string()
 }
 
 /// The learner's program, started in its lesson folder without what ACT keeps from programs, in a plain
@@ -630,7 +675,7 @@ mod tests {
                     main.c:4:3: note: previous definition is here\n\
                     In file included from main.c:1:\n1 error generated.\n";
         assert_eq!(
-            parse_diagnostics(text),
+            parse_diagnostics(text, Path::new("/tmp/b/src")),
             vec![
                 json!({ "file": "main.c", "line": 3, "column": 15, "severity": "error", "message": "expected ';' after expression" }),
                 json!({ "file": "main.c", "line": 2, "column": 9, "severity": "warning", "message": "unused variable 'x' [-Wunused-variable]" }),
@@ -638,6 +683,43 @@ mod tests {
                 json!({ "file": "main.c", "line": 4, "column": 3, "severity": "note", "message": "previous definition is here" }),
             ]
         );
+    }
+
+    #[test]
+    fn problems_in_sub_folders_are_named_as_the_editor_names_them() {
+        let dir = Path::new("/tmp/b/src");
+        for (raw, file) in [
+            ("src/player.c", "src/player.c"),
+            ("./inc/player.h", "inc/player.h"),
+            ("src/../inc/player.h", "inc/player.h"),
+            ("/tmp/b/src/res/x.h", "res/x.h"),
+            ("/usr/include/stdio.h", "stdio.h"),
+            ("../../outside.h", "outside.h"),
+        ] {
+            assert_eq!(diagnostic_file(raw, dir), file, "{raw}");
+        }
+    }
+
+    #[test]
+    fn only_paths_inside_the_lesson_are_built() {
+        assert_eq!(lesson_path("main.c").as_deref(), Some("main.c"));
+        assert_eq!(
+            lesson_path("src/game/player.c").as_deref(),
+            Some("src/game/player.c")
+        );
+        for bad in [
+            "",
+            "/main.c",
+            "../main.c",
+            "src/../../x.c",
+            ".hidden",
+            "a//b.c",
+            "a\\b.c",
+            "C:x.c",
+            "a/b/c/d/e.c",
+        ] {
+            assert_eq!(lesson_path(bad), None, "{bad:?}");
+        }
     }
 
     #[test]

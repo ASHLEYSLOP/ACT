@@ -170,27 +170,48 @@ fn bad_name(path: &str, stamp: &str) -> Result<String, String> {
     Ok(format!("{path}.bad-{stamp}"))
 }
 
-/// File names (not folders) directly inside a folder, sorted, without hidden files. A folder that doesn't
-/// exist has none; one that can't be read is an error, so the page never takes it for an empty lesson and
-/// saves a new, empty main file over the real one (audit ACT-F09).
+/// How many folders deep a lesson's files can be: `a/b/c/main.c` (app.js's validName says the same).
+const MAX_FOLDERS: usize = 3;
+
+/// The files in a folder and its sub-folders, as paths inside it (`main.c`, `res/sprites.res`), sorted,
+/// without hidden files or folders. Sub-folders are followed `MAX_FOLDERS` deep, and never through a link.
+/// A folder that doesn't exist has no files; one that can't be read, or a sub-folder that can't, is an
+/// error, so the page never takes it for an empty lesson and saves a new, empty main file over the real
+/// one (audit ACT-F09).
 pub fn list(path: &str) -> Result<Vec<String>, String> {
     list_dir(&resolve(path)?)
 }
 
 fn list_dir(u: &Path) -> Result<Vec<String>, String> {
-    let entries = match fs::read_dir(u) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+    let mut names = vec![];
+    match fs::read_dir(u) {
+        Ok(entries) => add_files(entries, "", &mut names)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(e.to_string()),
-    };
-    let mut names: Vec<String> = entries
-        .filter_map(Result::ok)
-        .filter(|e| e.file_type().is_ok_and(|t| !t.is_dir()))
-        .filter_map(|e| e.file_name().to_str().map(String::from))
-        .filter(|n| !n.starts_with('.') && !n.ends_with(".act-tmp"))
-        .collect();
+    }
     names.sort();
     Ok(names)
+}
+
+/// Adds the files in one folder to `names`, each as `prefix` + its name, and goes into its sub-folders.
+fn add_files(entries: fs::ReadDir, prefix: &str, names: &mut Vec<String>) -> Result<(), String> {
+    for entry in entries.filter_map(Result::ok) {
+        let Some(name) = entry.file_name().to_str().map(String::from) else {
+            continue;
+        };
+        if name.starts_with('.') || name.ends_with(".act-tmp") {
+            continue;
+        }
+        let path = format!("{prefix}{name}");
+        // file_type doesn't follow links: a link to a folder is listed as a file, and reading it fails.
+        if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            names.push(path);
+        } else if prefix.matches('/').count() < MAX_FOLDERS {
+            let sub = fs::read_dir(entry.path()).map_err(|e| format!("{path}: {e}"))?;
+            add_files(sub, &format!("{path}/"), names)?;
+        }
+    }
+    Ok(())
 }
 
 /// Moves a file to the Trash (the Recycle Bin on Windows).
@@ -299,6 +320,49 @@ mod tests {
             list_dir(&dir.join("main.c")).is_err(),
             "a file isn't a folder"
         );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn files_in_sub_folders_are_listed_by_their_path() {
+        let dir = std::env::temp_dir().join(format!("act-store-tree-{}", std::process::id()));
+        for name in [
+            "main.c",
+            "res/sprites.res",
+            "src/game/player.c",
+            "a/b/c/deepest.h",
+            "a/b/c/d/too-deep.h",
+            ".git/config",
+            "res/.DS_Store",
+        ] {
+            let file = dir.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "").unwrap();
+        }
+        assert_eq!(
+            list_dir(&dir),
+            Ok([
+                "a/b/c/deepest.h",
+                "main.c",
+                "res/sprites.res",
+                "src/game/player.c"
+            ]
+            .map(String::from)
+            .to_vec())
+        );
+        // A sub-folder that can't be read makes the whole lesson unreadable, not smaller.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let res = dir.join("res");
+            fs::set_permissions(&res, fs::Permissions::from_mode(0o000)).unwrap();
+            let listed = list_dir(&dir);
+            fs::set_permissions(&res, fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(
+                listed.as_ref().is_err_and(|e| e.starts_with("res: ")),
+                "{listed:?}"
+            );
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 

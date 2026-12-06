@@ -762,21 +762,34 @@
     return [...Object.keys(ACT.editor.getFiles()), ...unopened].find((n) => n.toLowerCase() === lower) || name;
   }
 
-  // Why ACT can't put text into this file, or null if it can. Some names are never allowed. A file in the
-  // lesson's folder that ACT couldn't open (review R1) is known only for the open lesson, so for another
-  // lesson (`lesson`) only the name is checked; Apply switches to that lesson and checks again.
+  // Why ACT can't put text into this file, or null if it can. Some names are never allowed. The lesson's
+  // files that ACT couldn't open (review R1), and a file where the name needs a folder, are known only for
+  // the open lesson, so for another lesson (`lesson`) only the name is checked; Apply switches to that
+  // lesson and checks again.
   function fileProblem(name, lesson) {
-    if (!validName(name))
-      return typeof name === 'string' && name.includes('/')
-        ? "lessons don't have folders"
-        : "ACT can't use that file name";
-    if ((!lesson || lesson === lessonId) && unopened.has(lessonFile(name)))
-      return "it's in the lesson's folder but isn't text ACT can open";
+    if (!validName(name)) return "ACT can't use that file name";
+    if (lesson && lesson !== lessonId) return null;
+    if (unopened.has(lessonFile(name))) return "it's in the lesson's folder but isn't text ACT can open";
+    if (folderClash(name)) return 'a file and a folder in the lesson would have the same name';
     return null;
   }
 
+  // A lesson's file name: main.c, or a path into its folders, at most three deep (res/sprites.res). Each
+  // part starts with a letter, a number or _, so nothing is hidden and nothing leaves the lesson (store.rs
+  // lists the same depth).
   function validName(n) {
-    return typeof n === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,60}$/.test(n) && !n.includes('..');
+    if (typeof n !== 'string' || n.length > 200) return false;
+    const parts = n.split('/');
+    return parts.length <= 4 && parts.every((p) => /^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,60}$/.test(p) && !p.includes('..'));
+  }
+
+  // Whether a file of the open lesson stands where this name needs a folder (res, for res/x.res), or this
+  // name is a folder that holds some (res, when there's res/x.res). macOS ignores case here too.
+  function folderClash(name) {
+    const lower = name.toLowerCase();
+    return [...Object.keys(ACT.editor.getFiles()), ...unopened]
+      .map((n) => n.toLowerCase())
+      .some((n) => lower.startsWith(`${n}/`) || n.startsWith(`${lower}/`));
   }
 
   async function newFile() {
@@ -785,12 +798,18 @@
     const name = await ACT.ui.prompt(`New file name (for example helpers.${ext === 'c' ? 'h' : ext}):`);
     if (!name) return;
     if (!validName(name)) {
-      await ACT.ui.alert('Use letters, numbers, dots, dashes and underscores only.');
+      await ACT.ui.alert(
+        'Use letters, numbers, dots, dashes and underscores, with a / after each folder (like res/sprites.res, up to three folders deep).',
+      );
       return;
     }
     const existing = lessonFile(name);
     if (unopened.has(existing)) {
       await ACT.ui.alert(`${existing} is already in this lesson's folder, but it isn't text ACT can open.`);
+      return;
+    }
+    if (folderClash(name)) {
+      await ACT.ui.alert("A file and a folder in this lesson can't have the same name.");
       return;
     }
     if (existing !== name || !ACT.editor.createFile(name, '')) {

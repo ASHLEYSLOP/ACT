@@ -4,7 +4,8 @@ A data folder for tools/test_files.js (tools/selftest.sh copies it in first):
   must not open it, make an empty main.c in its place, or let anything else write to it.
 - `tracks/cpp/state.json` is damaged, so ACT must set it aside and say so.
 - `tracks/nes/lessons/nes-01/main.s` is a folder, not a file, so saving the lesson's main.s fails: ACT must
-  say so and ask before you leave the lesson, so the changes aren't lost.
+  say so and ask before you leave the lesson, so the changes aren't lost. The folder holds only a hidden
+  file, which ACT doesn't list, so the lesson looks empty and ACT makes a new main.s.
 - `tracks/nes/lessons/nes-03` is a file, not a folder, so the lesson can't be listed: ACT must say so and
   not take it for an empty lesson that needs a new main.s.
 - `tracks/c/lessons/c-01/util.h` starts with a byte-order mark and mixes Windows and Mac line endings,

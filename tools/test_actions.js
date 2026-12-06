@@ -1,8 +1,9 @@
 // Self-test (tools/selftest.sh): the tutor's code and runs. A normal reply puts its code in the editor
 // and runs it by itself. A reply that looked something up on the web waits for a click on both
-// (ACT-B03): the code card keeps its Apply button and the run becomes a "Run it" button. Code for a
-// file name with a folder is never put into the open file (ACT-F02). The run chip says when nothing ran,
-// and the model picker isn't relabeled by a reply from a fallback model (ACT-B15).
+// (ACT-B03): the code card keeps its Apply button and the run becomes a "Run it" button. Code for a file
+// in a folder makes it there; a name that would leave the lesson never lands in the open file (ACT-F02).
+// The run chip says when nothing ran, and the model picker isn't relabeled by a reply from a fallback
+// model (ACT-B15).
 (async () => {
   const { log, wait, until, check } = window.ACT_TEST;
 
@@ -67,7 +68,8 @@
   check('Run it runs the code', runs === 2, `${runs} runs`);
   check('the chip then says it ran', /Ran your code/.test(last().innerText), last().innerText);
 
-  // 4. A file name with a folder never lands in the open file (ACT-F02).
+  // 4. Code for a file in a folder makes that file, in its folder. A name that would leave the lesson is
+  //    refused, and never lands in the open file instead (ACT-F02).
   await until(() => !ACT.output.running, 15000);
   const before = file();
   next = {
@@ -77,15 +79,27 @@
   ACT.chat.send('go');
   await until(() => !ACT.chat.busy);
   await wait(1000);
-  check('a folder name leaves main.c alone', file() === before, file());
+  await ACT.app.flush();
+  const saved = await ACT.store.read(`tracks/c/lessons/${ACT.app.currentLessonId()}/res/resources.res`);
+  check('a file in a folder leaves main.c alone', file() === before, file());
   check(
-    'no res/resources.res tab is made',
-    !Object.keys(ACT.editor.getFiles()).some((n) => n.includes('/')),
+    'and is made and saved in its folder',
+    /SPRITE/.test(ACT.editor.getFiles()['res/resources.res']) && /SPRITE/.test(saved || ''),
+    `${Object.keys(ACT.editor.getFiles())}; on disk: ${saved}`,
+  );
+  next = { tools: [], text: 'Here:\n\n```c file=../escape.c apply=auto\nint x;\n```' };
+  ACT.chat.send('go');
+  await until(() => !ACT.chat.busy);
+  await wait(1000);
+  check('a name that leaves the lesson leaves main.c alone', file() === before, file());
+  check(
+    'and makes no file',
+    !Object.keys(ACT.editor.getFiles()).some((n) => n.includes('escape')),
     Object.keys(ACT.editor.getFiles()),
   );
   check(
     'the card says why',
-    !last().querySelector('[data-do="apply"]') && /lessons don't have folders/.test(last().innerText),
+    !last().querySelector('[data-do="apply"]') && /ACT can't use that file name/.test(last().innerText),
     last().innerText,
   );
 

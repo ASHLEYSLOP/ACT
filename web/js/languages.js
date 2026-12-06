@@ -318,7 +318,7 @@
 
   // A file's kind in a course (trackLang: the course's language, as in app.js's TRACKS).
   function fileKind(name, trackLang) {
-    const ext = (name.split('.').pop() || '').toLowerCase();
+    const ext = (name.split('/').pop().split('.').pop() || '').toLowerCase(); // the file's, not a folder's (v1.2/notes)
     const k = FILE_KINDS.find((f) => f.ext.includes(ext));
     if (!k) return { lang: 'plaintext', icon: '≡' };
     const lang = (trackLang === 'cpp' && k.cpp) || (trackLang === 'asm6502' && k.nes) || k.lang;
