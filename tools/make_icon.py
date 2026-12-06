@@ -4,28 +4,34 @@ purple and yellow with an outline, drawn the same way the page draws icons picke
 
 Usage: python3 tools/make_icon.py   (needs Pillow; uses sips and iconutil, which come with macOS)
 """
+
 import re, subprocess, tempfile
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 root = Path(__file__).resolve().parent.parent
-src = (root / "web/js/appicon.js").read_text()
-block = src[src.index("const MASK = ["):]
-mask = re.findall(r"'([.#]{56})'", block[:block.index("];")])
+src = (root / "web/js/appicon.js").read_text(encoding="utf-8")
+block = src[src.index("const MASK = [") :]
+mask = re.findall(r"'([.#]{56})'", block[: block.index("];")])
 N = 56
-assert len(mask) == N
-BG, FILL, DARK = (0x6a, 0x3f, 0x9e), (0xff, 0xd8, 0x4a), (0x22, 0x1f, 0x5c)
+if len(mask) != N:  # a real check: `python -O` skips asserts
+    raise SystemExit(f"web/js/appicon.js: MASK has {len(mask)} rows of 56, not {N}")
+BG, FILL, DARK = (0x6A, 0x3F, 0x9E), (0xFF, 0xD8, 0x4A), (0x22, 0x1F, 0x5C)
 
 letters = [[c == "#" for c in row] for row in mask]
 at = lambda x, y: 0 <= x < N and 0 <= y < N and letters[y][x]
 grown = [[any(at(x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)) for x in range(N)] for y in range(N)]
 art = Image.new("RGB", (N, N), BG)
 px = art.load()
+
+
 def paint(m, color, dx, dy):
     for y in range(N):
         for x in range(N):
             if m[y][x] and 0 <= x + dx < N and 0 <= y + dy < N:
                 px[x + dx, y + dy] = color
+
+
 paint(grown, DARK, 2, 2)
 paint(grown, DARK, 0, 0)
 paint(letters, FILL, 0, 0)
@@ -48,7 +54,18 @@ with tempfile.TemporaryDirectory() as tmp:
     iconset.mkdir()
     for s in (16, 32, 128, 256, 512):
         for scale, suffix in ((1, ""), (2, "@2x")):
-            subprocess.run(["sips", "-z", str(s * scale), str(s * scale), str(big), "--out", str(iconset / f"icon_{s}x{s}{suffix}.png")],
-                           check=True, capture_output=True)
+            subprocess.run(
+                [
+                    "sips",
+                    "-z",
+                    str(s * scale),
+                    str(s * scale),
+                    str(big),
+                    "--out",
+                    str(iconset / f"icon_{s}x{s}{suffix}.png"),
+                ],
+                check=True,
+                capture_output=True,
+            )
     subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(root / "Resources/AppIcon.icns")], check=True)
 print("Wrote Resources/AppIcon.icns")

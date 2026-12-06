@@ -15,19 +15,34 @@ pub async fn bridge(app: AppHandle, cmd: String, args: Value) -> Result<Value, S
         .map_err(|e| e.to_string())?
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "every command the page can send, in one list"
+)]
 fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, String> {
     let s = |key: &str| -> Result<String, String> {
-        a.get(key).and_then(|v| v.as_str()).map(String::from).ok_or_else(|| format!("Missing {key}"))
+        a.get(key)
+            .and_then(|v| v.as_str())
+            .map(String::from)
+            .ok_or_else(|| format!("Missing {key}"))
     };
-    let opt = |key: &str| a.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let opt = |key: &str| {
+        a.get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
     match cmd {
         // Files in the data folder (paths are relative to it).
-        "store.read" => Ok(store::read(&s("path")?).map(Value::from).unwrap_or(Value::Null)),
+        // null when the file doesn't exist; an error when it can't be read or isn't text.
+        "store.read" => Ok(store::read(&s("path")?)?.map_or(Value::Null, Value::from)),
         "store.write" => {
             store::write(&s("path")?, &s("text")?)?;
             Ok(json!(true))
         }
-        "store.list" => Ok(json!(store::list(&s("path")?))),
+        // A copy of a damaged file: "<path>.bad-<stamp>", made from its bytes. Returns that name.
+        "store.keepBad" => Ok(json!(store::keep_bad(&s("path")?, &s("stamp")?)?)),
+        "store.list" => Ok(json!(store::list(&s("path")?)?)),
         "store.remove" => {
             store::remove(&s("path")?)?;
             Ok(json!(true))
@@ -39,19 +54,31 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
 
         // Building and running the learner's code.
         "run.start" => {
-            let files = a.get("files").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+            let files = a
+                .get("files")
+                .and_then(|v| v.as_object())
+                .cloned()
+                .unwrap_or_default();
             let mode = a.get("mode").and_then(|v| v.as_str()).unwrap_or("run");
-            Ok(json!(runner::start(&s("track")?, &s("lang")?, &files, mode)?))
+            Ok(json!(runner::start(
+                &s("track")?,
+                &s("lang")?,
+                &files,
+                mode
+            )?))
         }
         "run.stdin" => {
             runner::send(&s("text")?);
             Ok(json!(true))
         }
         "run.stop" => {
-            runner::stop();
+            let only = match a.get("runId") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_u64().ok_or("runId must be a run's number")?),
+            };
+            runner::stop(only);
             Ok(json!(true))
         }
-        "run.tools" => Ok(runner::tool_status()),
 
         // The tutor (Claude Code CLI on the user's Claude plan).
         "tutor.send" => {
@@ -70,7 +97,7 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
             system::open_url(&s("url")?);
             Ok(json!(true))
         }
-        // The version in src-tauri/Cargo.toml, e.g. "0.7.0".
+        // The version in src-tauri/Cargo.toml, e.g. "0.10.0".
         "app.version" => Ok(json!(app.package_info().version.to_string())),
         "app.setTitle" => {
             if let Some(w) = app.get_webview_window("main") {
@@ -79,20 +106,24 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
             Ok(json!(true))
         }
         "app.setIcon" => {
-            let save = a.get("save").and_then(|v| v.as_bool()).unwrap_or(false);
-            let png = if a.get("original").and_then(|v| v.as_bool()) == Some(true) {
+            let save = a.get("save").and_then(Value::as_bool).unwrap_or(false);
+            let png = if a.get("original").and_then(Value::as_bool) == Some(true) {
                 Some(appicon::original_bytes().ok_or("The original icon is missing")?)
             } else {
                 let b64 = opt("png");
                 if b64.is_empty() {
                     None
                 } else {
-                    Some(base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| "Bad icon".to_string())?)
+                    Some(
+                        base64::engine::general_purpose::STANDARD
+                            .decode(b64)
+                            .map_err(|_not_base64| "Bad icon".to_string())?,
+                    )
                 }
             };
             Ok(json!(appicon::show(app, png, save)?))
         }
-        "app.originalIcon" => Ok(appicon::original_base64().map(Value::from).unwrap_or(Value::Null)),
+        "app.originalIcon" => Ok(appicon::original_base64().map_or(Value::Null, Value::from)),
         // Preferences > Choose Avatar: a picture file, returned as a data URL (null if cancelled).
         "app.pickImage" => {
             let picked = app
@@ -101,9 +132,15 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
                 .set_title("Choose a picture for your avatar")
                 .add_filter("Pictures", &["png", "jpg", "jpeg", "gif", "webp", "heic"])
                 .blocking_pick_file();
-            let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(Value::Null) };
+            let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+                return Ok(Value::Null);
+            };
             let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("png").to_lowercase();
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("png")
+                .to_lowercase();
             let mime = match ext.as_str() {
                 "jpg" | "jpeg" => "image/jpeg",
                 "gif" => "image/gif",
@@ -111,11 +148,22 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
                 "heic" => "image/heic",
                 _ => "image/png",
             };
-            Ok(json!(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))))
+            Ok(json!(format!(
+                "data:{mime};base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(bytes)
+            )))
         }
         // The page saved its files after a quit request: finish quitting.
         "app.quitNow" => {
             crate::quit_now(app);
+            Ok(json!(true))
+        }
+        "app.holdQuit" => {
+            crate::hold_quit();
+            Ok(json!(true))
+        }
+        "app.cancelQuit" => {
+            crate::cancel_quit();
             Ok(json!(true))
         }
         "debug.log" => {

@@ -1,0 +1,6 @@
+[
+ {
+  "type": "md",
+  "text": "To run code, the tutor writes `<act:run/>` in its reply."
+ }
+]

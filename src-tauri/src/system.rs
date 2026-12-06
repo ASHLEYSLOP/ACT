@@ -1,5 +1,7 @@
 //! Small operating-system helpers: opening links, showing files, test/dev switches, the resources folder,
 //! and keeping the Mac from napping ACT while the tutor replies.
+//!
+//! The `windows` branches here and in tutor.rs are untested: ACT has only been built for macOS so far (Windows is a later goal).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -13,10 +15,13 @@ pub fn set_resources(dir: PathBuf) {
 
 /// The app's Resources folder (knowledge library, icons).
 pub fn resources() -> PathBuf {
-    RESOURCES.get().cloned().unwrap_or_else(|| PathBuf::from("."))
+    RESOURCES
+        .get()
+        .cloned()
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// ACT_DEV or a self-test script: page logs go to the terminal.
+/// `ACT_DEV` or a self-test script: page logs go to the terminal.
 pub fn dev_mode() -> bool {
     std::env::var_os("ACT_DEV").is_some() || std::env::var_os("ACT_SELFTEST").is_some()
 }
@@ -32,21 +37,31 @@ pub fn open_url(url: &str) {
         return;
     }
     #[cfg(target_os = "macos")]
-    let _ = Command::new("open").arg(url).spawn();
+    start(Command::new("open").arg(url));
     #[cfg(target_os = "windows")]
-    let _ = Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
+    start(Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]));
     #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = Command::new("xdg-open").arg(url).spawn();
+    start(Command::new("xdg-open").arg(url));
 }
 
 /// Shows a file or folder selected in Finder (or Explorer).
 pub fn reveal(path: &Path) {
     #[cfg(target_os = "macos")]
-    let _ = Command::new("open").arg("-R").arg(path).spawn();
+    start(Command::new("open").arg("-R").arg(path));
     #[cfg(target_os = "windows")]
-    let _ = Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+    start(Command::new("explorer").arg(format!("/select,{}", path.display())));
     #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = Command::new("xdg-open").arg(path.parent().unwrap_or(path)).spawn();
+    start(Command::new("xdg-open").arg(path.parent().unwrap_or(path)));
+}
+
+/// Starts a helper (`open`, …) and waits for it on its own thread, so it doesn't linger as a zombie
+/// process until ACT quits (audit ACT-B13).
+fn start(cmd: &mut Command) {
+    if let Ok(mut child) = cmd.spawn() {
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
 }
 
 pub fn home() -> PathBuf {
@@ -57,7 +72,8 @@ pub fn is_executable(path: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        path.metadata().map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+        path.metadata()
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
     }
     #[cfg(not(unix))]
     {
@@ -67,14 +83,18 @@ pub fn is_executable(path: &Path) -> bool {
 
 /// While one of these is alive, macOS doesn't slow ACT down in the background (App Nap). Ends when dropped.
 #[cfg(target_os = "macos")]
-pub struct Activity(objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2_foundation::NSObjectProtocol>>);
+pub struct Activity(
+    objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2_foundation::NSObjectProtocol>>,
+);
 
 #[cfg(target_os = "macos")]
 impl Activity {
     pub fn begin(reason: &str) -> Activity {
         use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
-        let token = NSProcessInfo::processInfo()
-            .beginActivityWithOptions_reason(NSActivityOptions::UserInitiatedAllowingIdleSystemSleep, &NSString::from_str(reason));
+        let token = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+            NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
+            &NSString::from_str(reason),
+        );
         Activity(token)
     }
 }

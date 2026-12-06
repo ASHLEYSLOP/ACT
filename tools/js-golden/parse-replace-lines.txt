@@ -1,0 +1,13 @@
+[
+ {
+  "type": "action",
+  "action": {
+   "type": "code",
+   "lang": "c",
+   "file": "main.c",
+   "apply": "",
+   "lines": "3-5",
+   "text": "    return 1;\n"
+  }
+ }
+]

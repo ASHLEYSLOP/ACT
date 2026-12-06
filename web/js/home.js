@@ -6,22 +6,12 @@
   const esc = (s) => ACT.util.escapeHTML(s);
 
   // A right-pointing cursor, one character per pixel (B = outline, W = white, G = shade).
-  const CURSOR = [
-    'BB.....',
-    'BWB....',
-    'BWWB...',
-    'BWWWB..',
-    'BWWGGB.',
-    'BWGGB..',
-    'BGGB...',
-    'BGB....',
-    'BB.....',
-  ];
+  const CURSOR = ['BB.....', 'BWB....', 'BWWB...', 'BWWWB..', 'BWWGGB.', 'BWGGB..', 'BGGB...', 'BGB....', 'BB.....'];
   const CURSOR_COLORS = { B: '#05061a', W: '#ffffff', G: '#b8bde6' };
 
   let root = null;
-  let opts = null;      // { courses, skill, startOn, onPick(id), onSkill(id) }
-  let rows = [];        // the course ids in order, then 'skill'
+  let opts = null; // { courses, skill, startOn, onPick(id), onSkill(id) }
+  let rows = []; // the course ids in order, then 'skill'
   let cursor = 0;
 
   // opts.courses: [{ id, name, blurb, needs, icon, color, done, total, started }]
@@ -46,7 +36,9 @@
       <div class="hm-inner">
         <h1 class="ps-title">Select A Course</h1>
         <div class="hm-grid">
-        ${opts.courses.map((c, i) => `
+        ${opts.courses
+          .map(
+            (c, i) => `
           <div class="hm-row" data-i="${i}">
             <span class="hm-cursor">${cursorSVG()}</span>
             <div class="ps-box hm-course" data-track="${c.id}">
@@ -54,13 +46,17 @@
               <div class="hm-text">
                 <div class="hm-name">${esc(c.name)}</div>
                 <div class="hm-blurb">${esc(c.blurb)}</div>
-                <div class="hm-meta">${c.started
-                  ? `<span class="hm-bar"><i style="width:${Math.round((c.done / c.total) * 100)}%;--c:${c.color}"></i></span>${c.done} / ${c.total} lessons`
-                  : `${c.total} lessons${c.needs ? ` · best after ${esc(c.needs)}` : ''}`}</div>
+                <div class="hm-meta">${
+                  c.started
+                    ? `<span class="hm-bar"><i style="width:${Math.round((c.done / c.total) * 100)}%;--c:${c.color}"></i></span>${c.done} / ${c.total} lessons`
+                    : `${c.total} lessons${c.needs ? ` · best after ${esc(c.needs)}` : ''}`
+                }</div>
               </div>
               <div class="hm-go">${c.started ? 'Continue' : 'Start'}</div>
             </div>
-          </div>`).join('')}
+          </div>`,
+          )
+          .join('')}
         </div>
         <div class="hm-row" data-i="${rows.length - 1}">
           <span class="hm-cursor">${cursorSVG()}</span>
@@ -131,18 +127,33 @@
   function onKey(e) {
     if (!document.body.classList.contains('at-home') || !root) return;
     // Leave keys alone while a dialog or Preferences is open, or something is being typed.
-    if (document.querySelector('.ui-dialog') || !document.getElementById('prefs').hidden || !document.getElementById('about').hidden) return;
+    if (
+      document.querySelector('.ui-dialog') ||
+      !document.getElementById('prefs').hidden ||
+      !document.getElementById('about').hidden
+    )
+      return;
     if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
     const onSkill = rows[cursor] === 'skill';
-    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && onSkill) { e.preventDefault(); stepSkill(e.key === 'ArrowLeft' ? -1 : 1); }
-    else if (e.key.startsWith('Arrow')) { e.preventDefault(); move(neighbor(e.key), true); }
-    else if (e.key === 'Enter' && !onSkill) { e.preventDefault(); pick(rows[cursor]); }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && onSkill) {
+      e.preventDefault();
+      stepSkill(e.key === 'ArrowLeft' ? -1 : 1);
+    } else if (e.key.startsWith('Arrow')) {
+      e.preventDefault();
+      move(neighbor(e.key), true);
+    } else if (e.key === 'Enter' && !onSkill) {
+      e.preventDefault();
+      pick(rows[cursor]);
+    }
   }
 
   // The cursor as crisp pixels: each character of CURSOR becomes a 2x2 square.
   function cursorSVG() {
-    const rects = CURSOR.flatMap((row, y) => [...row].map((ch, x) => (CURSOR_COLORS[ch]
-      ? `<rect x="${x}" y="${y}" width="1" height="1" fill="${CURSOR_COLORS[ch]}"/>` : ''))).join('');
+    const rects = CURSOR.flatMap((row, y) =>
+      [...row].map((ch, x) =>
+        CURSOR_COLORS[ch] ? `<rect x="${x}" y="${y}" width="1" height="1" fill="${CURSOR_COLORS[ch]}"/>` : '',
+      ),
+    ).join('');
     return `<svg width="${CURSOR[0].length * 2}" height="${CURSOR.length * 2}" viewBox="0 0 ${CURSOR[0].length} ${CURSOR.length}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
   }
 
@@ -151,7 +162,12 @@
     const c = document.createElement('canvas');
     c.width = c.height = 32;
     const g = c.getContext('2d');
-    const squares = [[0, 0, '#141a4a', '#212a70'], [16, 16, '#141a4a', '#212a70'], [16, 0, '#1b2260', '#2a3488'], [0, 16, '#1b2260', '#2a3488']];
+    const squares = [
+      [0, 0, '#141a4a', '#212a70'],
+      [16, 16, '#141a4a', '#212a70'],
+      [16, 0, '#1b2260', '#2a3488'],
+      [0, 16, '#1b2260', '#2a3488'],
+    ];
     for (const [x, y, base, diamond] of squares) {
       g.fillStyle = base;
       g.fillRect(x, y, 16, 16);
@@ -168,4 +184,4 @@
   document.documentElement.style.setProperty('--ps-tile', `url(${tile()})`);
 
   ACT.home = { show };
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));

@@ -12,14 +12,15 @@
 
   // Ace Attorney's text pace, measured from the DS game: about 34 characters a second, no stop
   // at commas, a short beat after a sentence ends. Preferences > Dialog speed picks one.
-  const SPEEDS = { normal: 29, fast: 15, instant: 0 };        // milliseconds per character
-  const PAUSE_SCALE = { normal: 1, fast: 0.5, instant: 0 };   // how long the pauses are
+  const SPEEDS = { normal: 29, fast: 15, instant: 0 }; // milliseconds per character
+  const PAUSE_SCALE = { normal: 1, fast: 0.5, instant: 0 }; // how long the pauses are
   const SENTENCE_PAUSE = 300;
-  const ROWS = 3;                    // lines of text in the chatter box
+  const BLIP_GAP = 55; // at most one voice blip this often (the blip itself is ~50 ms); typewriter.js too
+  const ROWS = 3; // lines of text in the chatter box
 
-  let IDLE_FIRST = 5 * 60 * 1000;     // quiet time before the first line
-  let IDLE_EVERY = 5 * 60 * 1000;     // a new line this often while it stays quiet
-  let SHOW_FOR = 60 * 1000;           // each line stays on screen this long
+  let IDLE_FIRST = 5 * 60 * 1000; // quiet time before the first line
+  let IDLE_EVERY = 5 * 60 * 1000; // a new line this often while it stays quiet
+  let SHOW_FOR = 60 * 1000; // each line stays on screen this long
 
   // Backgrounds (256x192, the DS screen), switched with the arrows in the window's top-right corner.
   const BACKGROUNDS = [
@@ -45,8 +46,12 @@
     else if (ch === '\n') d += 150 * scale;
     return d;
   }
-  function pauseLength(ms) { return ms * (PAUSE_SCALE[settings.speed] != null ? PAUSE_SCALE[settings.speed] : 1); }
-  function typingOn() { return (SPEEDS[settings.speed] || 0) > 0; }
+  function pauseLength(ms) {
+    return ms * (PAUSE_SCALE[settings.speed] != null ? PAUSE_SCALE[settings.speed] : 1);
+  }
+  function typingOn() {
+    return (SPEEDS[settings.speed] || 0) > 0;
+  }
 
   // ---------- setup ----------
 
@@ -80,8 +85,14 @@
     flashEl = root.querySelector('.vn-flash');
     player = new ACT.characters.SpritePlayer(canvas, { view: 'stage', screen: SCREEN });
     player.setBackground(background().url);
-    root.querySelector('.vn-bgprev').addEventListener('click', (e) => { e.stopPropagation(); switchBackground(-1); });
-    root.querySelector('.vn-bgnext').addEventListener('click', (e) => { e.stopPropagation(); switchBackground(1); });
+    root.querySelector('.vn-bgprev').addEventListener('click', (e) => {
+      e.stopPropagation();
+      switchBackground(-1);
+    });
+    root.querySelector('.vn-bgnext').addEventListener('click', (e) => {
+      e.stopPropagation();
+      switchBackground(1);
+    });
     // Click: turn the chatter's page, or finish the tutor's reply at once (like a visual novel).
     stage.addEventListener('click', (e) => {
       if (e.target.closest('.vn-bgnav')) return;
@@ -91,7 +102,10 @@
     new ResizeObserver(layout).observe(stage);
     document.addEventListener('visibilitychange', () => {
       // Don't count time while the window is hidden; start the quiet clock over when it's back.
-      if (document.hidden) { clearTimeout(idleTimer); idleTimer = null; } else activity();
+      if (document.hidden) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      } else activity();
     });
   }
 
@@ -101,7 +115,9 @@
     if (player && settings.background !== before) player.setBackground(background().url);
   }
 
-  function background() { return BACKGROUNDS.find((b) => b.id === settings.background) || BACKGROUNDS[0]; }
+  function background() {
+    return BACKGROUNDS.find((b) => b.id === settings.background) || BACKGROUNDS[0];
+  }
 
   // The arrows: the next or previous background, remembered for next time.
   function switchBackground(step) {
@@ -145,8 +161,12 @@
 
   // ---------- the character reacting to the chat ----------
 
-  function talk(on) { if (player) player.setTalking(!!on); }
-  function emote(name) { if (player && name) player.setEmotion(String(name).toLowerCase()); }
+  function talk(on) {
+    if (player) player.setTalking(!!on);
+  }
+  function emote(name) {
+    if (player && name) player.setEmotion(String(name).toLowerCase());
+  }
 
   // ---------- idle chatter ----------
 
@@ -166,7 +186,10 @@
   function nextLine() {
     if (!bag.length) {
       bag = (char.chatter || []).slice();
-      for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [bag[i], bag[j]] = [bag[j], bag[i]];
+      }
     }
     return bag.pop() || '';
   }
@@ -174,7 +197,10 @@
   function chatter(line) {
     idleTimer = null;
     if (!char) return;
-    if (ACT.chat.busy || ACT.chat.typing) { activity(); return; }
+    if (ACT.chat.busy || ACT.chat.typing) {
+      activity();
+      return;
+    }
     const text = typeof line === 'string' ? line : nextLine();
     if (!text) return;
     endChatter();
@@ -190,7 +216,10 @@
     hideTimer = null;
     stopTyping();
     if (box) box.hidden = true;
-    if (player && char) { player.setTalking(false); player.setEmotion(char.defaultEmotion || 'normal'); }
+    if (player && char) {
+      player.setTalking(false);
+      player.setEmotion(char.defaultEmotion || 'normal');
+    }
   }
 
   // ---------- the dialogue box (chatter only) ----------
@@ -200,13 +229,18 @@
   function toScript(line) {
     const events = [];
     let text = '';
-    String(line).split(/(\[[a-z-]+\])/).forEach((part) => {
-      const m = part.match(/^\[([a-z-]+)\]$/);
-      if (m) { events.push({ at: text.length, name: m[1] }); return; }
-      let t = part.replace(/\s+/g, ' ');
-      if (!text || text.endsWith(' ')) t = t.replace(/^ /, '');
-      text += t;
-    });
+    String(line)
+      .split(/(\[[a-z-]+\])/)
+      .forEach((part) => {
+        const m = part.match(/^\[([a-z-]+)\]$/);
+        if (m) {
+          events.push({ at: text.length, name: m[1] });
+          return;
+        }
+        let t = part.replace(/\s+/g, ' ');
+        if (!text || text.endsWith(' ')) t = t.replace(/^ /, '');
+        text += t;
+      });
     text = text.replace(/ $/, '');
     return { text, events: events.map((e) => ({ at: Math.min(e.at, text.length), name: e.name })) };
   }
@@ -242,29 +276,36 @@
       const cur = rows[rows.length - 1];
       const next = cur ? `${cur} ${w}` : w;
       if (next.length > charsPerLine && cur) {
-        if (rows.length >= ROWS) { flush(pos); rows[0] = w; } else rows.push(w);
+        if (rows.length >= ROWS) {
+          flush(pos);
+          rows[0] = w;
+        } else rows.push(w);
       } else rows[rows.length - 1] = next;
       pos += w.length + 1;
     }
     flush(script.text.length + 1);
     // Events by position: line breaks replace spaces one for one, so offsets carry over.
     for (const pg of pages) {
-      pg.events = script.events.filter((e) => e.at >= pg.start && e.at < pg.end).map((e) => ({ at: e.at - pg.start, name: e.name }));
+      pg.events = script.events
+        .filter((e) => e.at >= pg.start && e.at < pg.end)
+        .map((e) => ({ at: e.at - pg.start, name: e.name }));
     }
-    if (pages.length) pages[0].events.unshift(...script.events.filter((e) => e.at < pages[0].start).map((e) => ({ at: 0, name: e.name })));
     return pages;
   }
 
   let pages = [];
-  let p = 0, c = 0;
-  let timer = null, advanceTimer = null;
+  let p = 0,
+    c = 0;
+  let timer = null,
+    advanceTimer = null;
   let waiting = false;
   let lastBlip = 0;
 
   function say(line) {
     stopTyping();
     pages = paginate(toScript(line));
-    p = 0; c = 0;
+    p = 0;
+    c = 0;
     render();
     step();
   }
@@ -277,15 +318,27 @@
   function fire(upTo) {
     const pg = pages[p];
     if (!pg) return;
-    for (const e of pg.events) if (!e.done && e.at <= upTo) { e.done = true; emote(e.name); }
+    for (const e of pg.events)
+      if (!e.done && e.at <= upTo) {
+        e.done = true;
+        emote(e.name);
+      }
   }
 
   function step() {
     timer = null;
     const pg = pages[p];
-    if (!pg) { talk(false); return; }
+    if (!pg) {
+      talk(false);
+      return;
+    }
     fire(c);
-    if (!typingOn()) { c = pg.text.length; fire(c); render(); return endOfPage(); }
+    if (!typingOn()) {
+      c = pg.text.length;
+      fire(c);
+      render();
+      return endOfPage();
+    }
     if (c >= pg.text.length) return endOfPage();
     const ch = pg.text[c];
     c++;
@@ -294,7 +347,10 @@
     if (/[A-Za-z0-9]/.test(ch)) {
       talk(true);
       const now = performance.now();
-      if (visible && document.hasFocus() && now - lastBlip >= 55) { lastBlip = now; ACT.sound.blip(char.voice); }
+      if (visible && document.hasFocus() && now - lastBlip >= BLIP_GAP) {
+        lastBlip = now;
+        ACT.sound.blip(char.voice);
+      }
     }
     if (d >= 150) talk(false);
     timer = setTimeout(step, d);
@@ -308,7 +364,9 @@
     arrow.classList.toggle('on', more);
     if (more && settings.autoAdvance !== false) {
       const hold = 1400 + Math.min(3000, pages[p].text.length * 20);
-      advanceTimer = setTimeout(() => { if (waiting) nextPage(); }, hold);
+      advanceTimer = setTimeout(() => {
+        if (waiting) nextPage();
+      }, hold);
     }
   }
 
@@ -349,18 +407,35 @@
 
   // ---------- effects ----------
 
-  const SFX = ['realization', 'lightbulb', 'shock', 'supershock', 'deskslam', 'happyping', 'whoops', 'gavel', 'gallerycheer', 'dink'];
+  const SFX = [
+    'realization',
+    'lightbulb',
+    'shock',
+    'supershock',
+    'deskslam',
+    'happyping',
+    'whoops',
+    'gavel',
+    'gallerycheer',
+    'dink',
+  ];
   function sfx(name) {
     name = String(name || '').toLowerCase();
     if (!SFX.includes(name)) return;
     ACT.sound.play(name);
     if (!stage) return;
-    if (name === 'shock' || name === 'supershock') { flash(); shake(name === 'supershock' ? 2 : 1); }
+    if (name === 'shock' || name === 'supershock') {
+      flash();
+      shake(name === 'supershock' ? 2 : 1);
+    }
     if (name === 'deskslam') shake(1);
     if (name === 'realization' || name === 'lightbulb') flash(0.6);
   }
 
+  // With Reduce Motion on (System Settings > Accessibility > Display) there's no white flash, and the CSS
+  // stops the shaking (audit ACT-F12).
   function flash(strength) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     flashEl.style.transition = 'none';
     flashEl.style.opacity = String(strength || 1);
     void flashEl.offsetWidth;
@@ -395,12 +470,32 @@
   }
 
   ACT.scene = {
-    init, configure, setCharacter, setVisible, talk, emote, sfx, caption, activity,
-    charDelay, pauseLength, typingOn,
+    init,
+    configure,
+    setCharacter,
+    setVisible,
+    talk,
+    emote,
+    sfx,
+    caption,
+    activity,
+    charDelay,
+    pauseLength,
+    typingOn,
+    BLIP_GAP,
     // For tests.
     chatter,
-    setIdleTiming(first, every, showFor) { IDLE_FIRST = first; IDLE_EVERY = every; SHOW_FOR = showFor; activity(); },
-    get chattering() { return !!box && !box.hidden; },
-    get emotion() { return player ? player.emotion : null; },
+    setIdleTiming(first, every, showFor) {
+      IDLE_FIRST = first;
+      IDLE_EVERY = every;
+      SHOW_FOR = showFor;
+      activity();
+    },
+    get chattering() {
+      return !!box && !box.hidden;
+    },
+    get emotion() {
+      return player ? player.emotion : null;
+    },
   };
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));

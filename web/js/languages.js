@@ -1,22 +1,134 @@
 // Color coding for C, C++, 68000 assembly and 6502 assembly, plus VS Code's "Dark Modern" and "Light Modern"
 // themes, so the editor looks the way VS Code does out of the box.
 (function (ACT) {
-  const C_CONTROL = ['if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default', 'break', 'continue', 'return', 'goto'];
-  const C_STORAGE = ['int', 'char', 'float', 'double', 'void', 'short', 'long', 'signed', 'unsigned', '_Bool', 'bool',
-    'struct', 'union', 'enum', 'typedef', 'const', 'static', 'extern', 'volatile', 'register', 'inline', 'auto',
-    'restrict', 'sizeof', '_Static_assert', '_Alignof', '_Noreturn'];
-  const C_TYPES = ['size_t', 'ssize_t', 'ptrdiff_t', 'FILE', 'int8_t', 'int16_t', 'int32_t', 'int64_t', 'uint8_t',
-    'uint16_t', 'uint32_t', 'uint64_t', 'intptr_t', 'uintptr_t', 'u8', 'u16', 'u32', 's8', 's16', 's32', 'fix16', 'fix32',
-    'Sprite', 'bool'];
+  const C_CONTROL = [
+    'if',
+    'else',
+    'for',
+    'while',
+    'do',
+    'switch',
+    'case',
+    'default',
+    'break',
+    'continue',
+    'return',
+    'goto',
+  ];
+  const C_STORAGE = [
+    'int',
+    'char',
+    'float',
+    'double',
+    'void',
+    'short',
+    'long',
+    'signed',
+    'unsigned',
+    '_Bool',
+    'bool',
+    'struct',
+    'union',
+    'enum',
+    'typedef',
+    'const',
+    'static',
+    'extern',
+    'volatile',
+    'register',
+    'inline',
+    'auto',
+    'restrict',
+    'sizeof',
+    '_Static_assert',
+    '_Alignof',
+    '_Noreturn',
+  ];
+  const C_TYPES = [
+    'size_t',
+    'ssize_t',
+    'ptrdiff_t',
+    'FILE',
+    'int8_t',
+    'int16_t',
+    'int32_t',
+    'int64_t',
+    'uint8_t',
+    'uint16_t',
+    'uint32_t',
+    'uint64_t',
+    'intptr_t',
+    'uintptr_t',
+    'u8',
+    'u16',
+    'u32',
+    's8',
+    's16',
+    's32',
+    'fix16',
+    'fix32',
+    'Sprite',
+  ];
   const C_CONSTANTS = ['NULL', 'true', 'false', 'EOF', 'stdin', 'stdout', 'stderr'];
 
   const CPP_CONTROL = C_CONTROL.concat(['try', 'catch', 'throw', 'co_return', 'co_await', 'co_yield']);
-  const CPP_STORAGE = C_STORAGE.concat(['class', 'public', 'private', 'protected', 'template', 'typename', 'namespace',
-    'using', 'new', 'delete', 'virtual', 'override', 'final', 'this', 'operator', 'friend', 'constexpr', 'consteval',
-    'constinit', 'noexcept', 'decltype', 'explicit', 'mutable', 'static_cast', 'dynamic_cast', 'reinterpret_cast',
-    'const_cast', 'typeid', 'concept', 'requires', 'alignas', 'alignof', 'thread_local', 'export', 'module', 'import']);
-  const CPP_TYPES = C_TYPES.concat(['string', 'vector', 'map', 'unordered_map', 'set', 'unordered_set', 'array',
-    'unique_ptr', 'shared_ptr', 'weak_ptr', 'optional', 'pair', 'tuple', 'string_view', 'ostream', 'istream', 'function']);
+  const CPP_STORAGE = C_STORAGE.concat([
+    'class',
+    'public',
+    'private',
+    'protected',
+    'template',
+    'typename',
+    'namespace',
+    'using',
+    'new',
+    'delete',
+    'virtual',
+    'override',
+    'final',
+    'this',
+    'operator',
+    'friend',
+    'constexpr',
+    'consteval',
+    'constinit',
+    'noexcept',
+    'decltype',
+    'explicit',
+    'mutable',
+    'static_cast',
+    'dynamic_cast',
+    'reinterpret_cast',
+    'const_cast',
+    'typeid',
+    'concept',
+    'requires',
+    'alignas',
+    'alignof',
+    'thread_local',
+    'export',
+    'module',
+    'import',
+  ]);
+  const CPP_TYPES = C_TYPES.concat([
+    'string',
+    'vector',
+    'map',
+    'unordered_map',
+    'set',
+    'unordered_set',
+    'array',
+    'unique_ptr',
+    'shared_ptr',
+    'weak_ptr',
+    'optional',
+    'pair',
+    'tuple',
+    'string_view',
+    'ostream',
+    'istream',
+    'function',
+  ]);
   const CPP_CONSTANTS = C_CONSTANTS.concat(['nullptr']);
   const CPP_NAMESPACES = ['std'];
 
@@ -26,21 +138,43 @@
     return {
       defaultToken: '',
       tokenPostfix: '',
-      control, storage, types, constants, namespaces,
+      control,
+      storage,
+      types,
+      constants,
+      namespaces,
       tokenizer: {
         root: [
           [/^(\s*#\s*include)(\s*)(<[^>]*>|"[^"]*")/, ['keyword.directive', '', 'string']],
           [/^\s*#\s*[a-zA-Z_]+/, 'keyword.directive'],
           { include: '@whitespace' },
-          cpp ? [/R"\(/, 'string', '@rawstring'] : [/(?!x)x/, ''],
+          ...(cpp ? [[/R"\(/, 'string', '@rawstring']] : []), // C++ raw strings, R"(...)"
           [/[a-zA-Z_]\w*(?=\s*::)/, { cases: { '@namespaces': 'type.namespace', '@default': 'type' } }],
-          [/[a-zA-Z_]\w*(?=\s*\()/, { cases: { '@control': 'keyword.control', '@storage': 'keyword', '@constants': 'constant.language', '@default': 'function' } }],
-          [/[a-zA-Z_]\w*/, {
-            cases: {
-              '@control': 'keyword.control', '@storage': 'keyword', '@constants': 'constant.language', '@types': 'type',
-              '@namespaces': 'type.namespace', '[A-Z][A-Z0-9_]+': 'constant', '@default': 'variable',
+          [
+            /[a-zA-Z_]\w*(?=\s*\()/,
+            {
+              cases: {
+                '@control': 'keyword.control',
+                '@storage': 'keyword',
+                '@constants': 'constant.language',
+                '@default': 'function',
+              },
             },
-          }],
+          ],
+          [
+            /[a-zA-Z_]\w*/,
+            {
+              cases: {
+                '@control': 'keyword.control',
+                '@storage': 'keyword',
+                '@constants': 'constant.language',
+                '@types': 'type',
+                '@namespaces': 'type.namespace',
+                '[A-Z][A-Z0-9_]+': 'constant',
+                '@default': 'variable',
+              },
+            },
+          ],
           [/[{}()\[\]]/, '@brackets'],
           [/[<>=!&|+\-*\/%^~?:]+/, 'operator'],
           [/\d*\.\d+([eE][\-+]?\d+)?[fFlL]?/, 'number.float'],
@@ -80,17 +214,20 @@
   }
 
   // 68000 assembly in the asm68k / AS style used by Genesis homebrew and the Sonic disassemblies.
-  const M68K_OPS = 'abcd|add|adda|addi|addq|addx|and|andi|asl|asr|bchg|bclr|bset|btst|chk|clr|cmp|cmpa|cmpi|cmpm|' +
+  const M68K_OPS =
+    'abcd|add|adda|addi|addq|addx|and|andi|asl|asr|bchg|bclr|bset|btst|chk|clr|cmp|cmpa|cmpi|cmpm|' +
     'divs|divu|eor|eori|exg|ext|illegal|lea|link|lsl|lsr|move|movea|movem|movep|moveq|muls|mulu|nbcd|neg|negx|nop|not|' +
     'or|ori|pea|reset|rol|ror|roxl|roxr|sbcd|scc|scs|seq|sf|sge|sgt|shi|sle|sls|slt|smi|sne|spl|st|svc|svs|shs|slo|' +
     'stop|sub|suba|subi|subq|subx|swap|tas|trap|trapv|tst|unlk';
-  const M68K_FLOW = 'bra|bsr|bcc|bcs|beq|bge|bgt|bhi|bhs|ble|blo|bls|blt|bmi|bne|bpl|bvc|bvs|' +
+  const M68K_FLOW =
+    'bra|bsr|bcc|bcs|beq|bge|bgt|bhi|bhs|ble|blo|bls|blt|bmi|bne|bpl|bvc|bvs|' +
     'dbra|dbf|dbt|dbcc|dbcs|dbeq|dbge|dbgt|dbhi|dbhs|dble|dblo|dbls|dblt|dbmi|dbne|dbpl|dbvc|dbvs|' +
     'jmp|jsr|rts|rte|rtr|jbra|jbsr|jra';
-  const M68K_DIRECTIVES = 'dc|ds|dcb|equ|equs|set|rs|rsset|rsreset|rsalign|include|incbin|binclude|macro|endm|endmacro|' +
+  const M68K_DIRECTIVES =
+    'dc|ds|dcb|equ|equs|set|rs|rsset|rsreset|rsalign|include|incbin|binclude|macro|endm|endmacro|' +
     'rept|endr|if|ifdef|ifndef|ifeq|ifne|ifgt|iflt|else|elseif|endif|endc|even|align|cnop|org|section|opt|xdef|xref|' +
     'end|struct|endstruct|local|padding|while|endw|shift|mexit|fatal|warning|inform|phase|dephase|cpu|supmode|listing|' +
-    'save|restore|function|obj|objend|output|dephase|charset';
+    'save|restore|function|obj|objend|output|charset';
 
   const m68k = {
     defaultToken: '',
@@ -166,32 +303,71 @@
     { token: 'delimiter', foreground: '000000' },
   ];
 
+  // Every kind of file ACT knows, in one place (audit ACT-F18: there were four lists, and they'd drifted).
+  // lang: its editor language. Headers are C's, or C++'s in the C++ course; assembly is 68000 assembly,
+  // or 6502 in the NES course. icon: its file tab's label (colored by language in app.css).
+  const FILE_KINDS = [
+    { ext: ['c'], lang: 'act-c', icon: 'C' },
+    { ext: ['h'], lang: 'act-c', cpp: 'act-cpp', icon: 'h' },
+    { ext: ['cpp', 'cc', 'cxx'], lang: 'act-cpp', icon: 'C++' },
+    { ext: ['hpp', 'hh'], lang: 'act-cpp', icon: 'h' },
+    { ext: ['asm', 's', '68k', 'i', 'inc'], lang: 'm68k', nes: 'asm6502', icon: 'ASM' },
+    { ext: ['s65', 'ca65'], lang: 'asm6502', icon: 'ASM' },
+    { ext: ['md'], lang: 'markdown', icon: '≡' },
+  ];
+
+  // A file's kind in a course (trackLang: the course's language, as in app.js's TRACKS).
+  function fileKind(name, trackLang) {
+    const ext = (name.split('/').pop().split('.').pop() || '').toLowerCase(); // the file's, not a folder's (v1.2/notes)
+    const k = FILE_KINDS.find((f) => f.ext.includes(ext));
+    if (!k) return { lang: 'plaintext', icon: '≡' };
+    const lang = (trackLang === 'cpp' && k.cpp) || (trackLang === 'asm6502' && k.nes) || k.lang;
+    return { lang, icon: k.icon };
+  }
+
   function register(monaco) {
     const langs = [
-      ['act-c', ['.c', '.h'], cLike(C_CONTROL, C_STORAGE, C_TYPES, C_CONSTANTS, [], false)],
-      ['act-cpp', ['.cpp', '.cc', '.cxx', '.hpp', '.hh'], cLike(CPP_CONTROL, CPP_STORAGE, CPP_TYPES, CPP_CONSTANTS, CPP_NAMESPACES, true)],
-      ['m68k', ['.asm', '.s', '.68k', '.i', '.inc'], m68k],
-      ['asm6502', ['.s65', '.ca65'], asm6502],
+      ['act-c', cLike(C_CONTROL, C_STORAGE, C_TYPES, C_CONSTANTS, [], false)],
+      ['act-cpp', cLike(CPP_CONTROL, CPP_STORAGE, CPP_TYPES, CPP_CONSTANTS, CPP_NAMESPACES, true)],
+      ['m68k', m68k],
+      ['asm6502', asm6502],
     ];
-    for (const [id, extensions, def] of langs) {
+    for (const [id, def] of langs) {
+      const extensions = FILE_KINDS.filter((k) => k.lang === id).flatMap((k) => k.ext.map((e) => `.${e}`));
       monaco.languages.register({ id, extensions });
       monaco.languages.setMonarchTokensProvider(id, def);
     }
     const cConf = {
       comments: { lineComment: '//', blockComment: ['/*', '*/'] },
-      brackets: [['{', '}'], ['[', ']'], ['(', ')']],
+      brackets: [
+        ['{', '}'],
+        ['[', ']'],
+        ['(', ')'],
+      ],
       autoClosingPairs: [
-        { open: '{', close: '}' }, { open: '[', close: ']' }, { open: '(', close: ')' },
-        { open: '"', close: '"', notIn: ['string'] }, { open: "'", close: "'", notIn: ['string', 'comment'] },
+        { open: '{', close: '}' },
+        { open: '[', close: ']' },
+        { open: '(', close: ')' },
+        { open: '"', close: '"', notIn: ['string'] },
+        { open: "'", close: "'", notIn: ['string', 'comment'] },
         { open: '/*', close: ' */', notIn: ['string'] },
       ],
-      surroundingPairs: [{ open: '{', close: '}' }, { open: '[', close: ']' }, { open: '(', close: ')' }, { open: '"', close: '"' }],
+      surroundingPairs: [
+        { open: '{', close: '}' },
+        { open: '[', close: ']' },
+        { open: '(', close: ')' },
+        { open: '"', close: '"' },
+      ],
       indentationRules: {
         increaseIndentPattern: /^.*\{[^}"']*$|^\s*(case\s.*|default\s*):\s*$/,
         decreaseIndentPattern: /^\s*\}/,
       },
       onEnterRules: [
-        { beforeText: /^\s*\/\*\*(?!\/)([^\*]|\*(?!\/))*$/, afterText: /^\s*\*\/$/, action: { indentAction: 2, appendText: ' * ' } },
+        {
+          beforeText: /^\s*\/\*\*(?!\/)([^\*]|\*(?!\/))*$/,
+          afterText: /^\s*\*\/$/,
+          action: { indentAction: 2, appendText: ' * ' },
+        },
       ],
     };
     monaco.languages.setLanguageConfiguration('act-c', cConf);
@@ -199,7 +375,11 @@
     const asmConf = {
       comments: { lineComment: ';' },
       brackets: [['(', ')']],
-      autoClosingPairs: [{ open: '(', close: ')' }, { open: '"', close: '"' }, { open: "'", close: "'" }],
+      autoClosingPairs: [
+        { open: '(', close: ')' },
+        { open: '"', close: '"' },
+        { open: "'", close: "'" },
+      ],
     };
     monaco.languages.setLanguageConfiguration('m68k', asmConf);
     monaco.languages.setLanguageConfiguration('asm6502', asmConf);
@@ -238,7 +418,7 @@
         'editorBracketHighlight.foreground2': '#DA70D6',
         'editorBracketHighlight.foreground3': '#179FFF',
         'editorStickyScroll.background': '#1F1F1F',
-        'focusBorder': '#0078D4',
+        focusBorder: '#0078D4',
         'input.background': '#313131',
         'input.border': '#3C3C3C',
         'quickInput.background': '#222222',
@@ -265,13 +445,14 @@
         'editorBracketHighlight.foreground1': '#0431FA',
         'editorBracketHighlight.foreground2': '#319331',
         'editorBracketHighlight.foreground3': '#7B3814',
-        'focusBorder': '#005FB8',
+        focusBorder: '#005FB8',
         'minimap.background': '#FFFFFF',
       },
     });
   }
   // 6502 assembly in ca65 syntax (the cc65 suite), for the NES track.
-  const A6502_OPS = 'adc|and|asl|bit|brk|clc|cld|cli|clv|cmp|cpx|cpy|dec|dex|dey|eor|inc|inx|iny|lda|ldx|ldy|lsr|' +
+  const A6502_OPS =
+    'adc|and|asl|bit|brk|clc|cld|cli|clv|cmp|cpx|cpy|dec|dex|dey|eor|inc|inx|iny|lda|ldx|ldy|lsr|' +
     'nop|ora|pha|php|pla|plp|rol|ror|sbc|sec|sed|sei|sta|stx|sty|tax|tay|tsx|txa|txs|tya';
   const A6502_FLOW = 'bcc|bcs|beq|bmi|bne|bpl|bvc|bvs|jmp|jsr|rts|rti';
   const asm6502 = {
@@ -304,27 +485,36 @@
 
   // Which editor language a file name uses.
   function languageFor(name, trackLang) {
-    const ext = (name.split('.').pop() || '').toLowerCase();
-    if (['asm', 's', '68k', 'i', 'inc'].includes(ext)) return trackLang === 'asm6502' ? 'asm6502' : 'm68k';
-    if (['s65', 'ca65'].includes(ext)) return 'asm6502';
-    if (['cpp', 'cc', 'cxx', 'hpp', 'hh'].includes(ext)) return 'act-cpp';
-    if (ext === 'h') return trackLang === 'cpp' ? 'act-cpp' : 'act-c';
-    if (ext === 'c') return 'act-c';
-    if (ext === 'md') return 'markdown';
-    return 'plaintext';
+    return fileKind(name, trackLang).lang;
   }
 
-  // Language names used on fenced code blocks in chat.
-  function languageForFence(name) {
+  // Language names used on fenced code blocks in chat. A plain "asm" or "s" is the course's assembly: 6502
+  // in the NES course (it used to be colored as 68000 there).
+  function languageForFence(name, trackLang) {
     const n = String(name || '').toLowerCase();
     if (['c', 'h'].includes(n)) return 'act-c';
     if (['cpp', 'c++', 'cc', 'hpp', 'cxx'].includes(n)) return 'act-cpp';
     if (['6502', 'asm6502', 'ca65', 'nes', 's65'].includes(n)) return 'asm6502';
-    if (['asm', 'm68k', '68k', 's', '68000', 'assembly', 'asm68k'].includes(n)) return 'm68k';
+    if (['asm', 's', 'assembly'].includes(n)) return trackLang === 'asm6502' ? 'asm6502' : 'm68k';
+    if (['m68k', '68k', '68000', 'asm68k'].includes(n)) return 'm68k';
     return null;
   }
 
-  const LABELS = { 'act-c': 'C', 'act-cpp': 'C++', m68k: '68000 Assembly', asm6502: '6502 Assembly', markdown: 'Markdown', plaintext: 'Plain Text' };
+  const LABELS = {
+    'act-c': 'C',
+    'act-cpp': 'C++',
+    m68k: '68000 Assembly',
+    asm6502: '6502 Assembly',
+    markdown: 'Markdown',
+    plaintext: 'Plain Text',
+  };
 
-  ACT.languages = { register, languageFor, languageForFence, LABELS, RULES: { dark: DARK_RULES, light: LIGHT_RULES } };
-})(window.ACT = window.ACT || {});
+  ACT.languages = {
+    register,
+    fileKind,
+    languageFor,
+    languageForFence,
+    LABELS,
+    RULES: { dark: DARK_RULES, light: LIGHT_RULES },
+  };
+})((window.ACT = window.ACT || {}));

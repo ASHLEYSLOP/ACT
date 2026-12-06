@@ -1,5 +1,6 @@
-// App icons to pick in Preferences: "ACT" in the same hand-drawn pixel letters as AIM's icons (the A is AIM's,
-// the C and T were drawn to match), in AIM's eight colour pairs, each with a shadow or an outline.
+// App icons to pick in Preferences: "ACT" in the same hand-drawn pixel letters as the icons of AIM (Ashley's
+// Interview Manager, another of Ashley's apps). The A is AIM's and the C and T were drawn to match. They come
+// in AIM's eight colour pairs, each with a shadow or an outline.
 // ACT ships with purple and yellow, outlined (SHIPPED). "Original" is ACT's first icon, the blue one.
 (function (ACT) {
   const N = 56;
@@ -74,15 +75,19 @@
     ['blue-yellow', 'Sky blue and yellow', '#3fa9f5', '#ffd84a', '#0d2a5c'],
   ];
   const SHIPPED = 'purple-yellow-outline';
-  const ICONS = [{ id: 'original', name: 'Original' }].concat(COLORS.flatMap(([id, name, bg, fill, dark]) => [
-    { id: `${id}-shadow`, name: `${name}, shadow`, bg, fill, dark },
-    { id: `${id}-outline`, name: `${name}, outline`, bg, fill, dark, outline: true },
-  ]));
+  const ICONS = [{ id: 'original', name: 'Original' }].concat(
+    COLORS.flatMap(([id, name, bg, fill, dark]) => [
+      { id: `${id}-shadow`, name: `${name}, shadow`, bg, fill, dark },
+      { id: `${id}-outline`, name: `${name}, outline`, bg, fill, dark, outline: true },
+    ]),
+  );
   const find = (id) => ICONS.find((i) => i.id === id) || ICONS.find((i) => i.id === SHIPPED);
 
   const letters = MASK.map((row) => [...row].map((c) => c === '#'));
   const at = (m, x, y) => x >= 0 && y >= 0 && x < N && y < N && m[y][x];
-  const grown = letters.map((row, y) => row.map((_, x) => [-1, 0, 1].some((j) => [-1, 0, 1].some((i) => at(letters, x + i, y + j)))));
+  const grown = letters.map((row, y) =>
+    row.map((_, x) => [-1, 0, 1].some((j) => [-1, 0, 1].some((i) => at(letters, x + i, y + j)))),
+  );
 
   // The icon at its real size: one canvas pixel per pixel.
   function pixels(icon) {
@@ -93,7 +98,11 @@
     x.fillRect(0, 0, N, N);
     const paint = (m, color, dx, dy) => {
       x.fillStyle = color;
-      m.forEach((row, py) => row.forEach((on, px) => { if (on) x.fillRect(px + dx, py + dy, 1, 1); }));
+      m.forEach((row, py) =>
+        row.forEach((on, px) => {
+          if (on) x.fillRect(px + dx, py + dy, 1, 1);
+        }),
+      );
     };
     paint(icon.outline ? grown : letters, icon.dark, 2, 2);
     if (icon.outline) paint(grown, icon.dark, 0, 0);
@@ -106,13 +115,21 @@
     if (icon.id !== 'original') return pixels(icon);
     const img = document.createElement('img');
     img.alt = '';
-    ACT.native.call('app.originalIcon').then((b64) => { if (b64) img.src = `data:image/png;base64,${b64}`; }).catch(() => {});
+    ACT.native
+      .call('app.originalIcon')
+      .then((b64) => {
+        if (b64) img.src = `data:image/png;base64,${b64}`;
+      })
+      .catch(() => {});
     return img;
   }
 
   // A 1024-pixel Mac app icon (rounded square with a soft shadow), as base64 PNG.
   function png(icon) {
-    const S = 1024, inset = 92, size = 840, r = 188;
+    const S = 1024,
+      inset = 92,
+      size = 840,
+      r = 188;
     const c = document.createElement('canvas');
     c.width = c.height = S;
     const x = c.getContext('2d');
@@ -149,4 +166,4 @@
   }
 
   ACT.appIcon = { ICONS, SHIPPED, find, picture, apply };
-})(window.ACT = window.ACT || {});
+})((window.ACT = window.ACT || {}));

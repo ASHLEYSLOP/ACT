@@ -1,0 +1,13 @@
+[
+ {
+  "type": "action",
+  "action": {
+   "type": "highlight",
+   "clear": "true"
+  }
+ },
+ {
+  "type": "md",
+  "text": "Cleared."
+ }
+]

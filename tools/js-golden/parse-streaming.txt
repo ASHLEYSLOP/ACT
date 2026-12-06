@@ -1,0 +1,16 @@
+[
+ {
+  "type": "md",
+  "text": "Writing it now:\n\n"
+ },
+ {
+  "type": "action",
+  "action": {
+   "type": "code",
+   "lang": "c",
+   "file": "main.c",
+   "text": "int main(void) {\n",
+   "writing": true
+  }
+ }
+]

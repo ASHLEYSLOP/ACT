@@ -1,0 +1,7 @@
+=== a.c ===
+=== b.c ===
+10002| [...file truncated...]
+=== c.c (open in editor, cursor at line 1) ===
+=== d.c ===
+(not sent: the lesson's files are too long to send all at once)
+sent of the files: 40000 + 20000 + 40000 + 0 characters

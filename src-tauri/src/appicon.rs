@@ -1,5 +1,5 @@
 //! The app icon picked in Preferences (none = the icon the app ships with, the purple and yellow
-//! pixel "ACT"). Like AIM, it's kept in the data folder and put back on the app each time it
+//! pixel "ACT"). It's kept in the data folder and put back on the app each time it
 //! opens, since installing an update brings back the shipped icon.
 
 use crate::{store, system};
@@ -38,7 +38,9 @@ pub fn show(app: &AppHandle, png: Option<Vec<u8>>, save: bool) -> Result<bool, S
         let _ = tx.send(platform::set_icon(png.as_deref(), finder));
     })
     .map_err(|e| e.to_string())?;
-    Ok(rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or(false))
+    Ok(rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap_or(false))
 }
 
 /// At launch (on the main thread): put the picked icon back.
@@ -60,15 +62,21 @@ mod platform {
     fn bundle_path() -> Option<std::path::PathBuf> {
         let exe = std::env::current_exe().ok()?;
         let app = exe.parent()?.parent()?.parent()?;
-        if app.extension().and_then(|e| e.to_str()) == Some("app") { Some(app.to_path_buf()) } else { None }
+        if app.extension().and_then(|e| e.to_str()) == Some("app") {
+            Some(app.to_path_buf())
+        } else {
+            None
+        }
     }
 
     pub fn bundle_has_custom_icon() -> bool {
-        bundle_path().map(|p| p.join("Icon\r").exists()).unwrap_or(true)
+        bundle_path().is_none_or(|p| p.join("Icon\r").exists())
     }
 
     pub fn set_icon(png: Option<&[u8]>, finder: bool) -> bool {
-        let Some(mtm) = MainThreadMarker::new() else { return false };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return false;
+        };
         let image: Option<Retained<NSImage>> = match png {
             Some(bytes) => {
                 let data = NSData::with_bytes(bytes);

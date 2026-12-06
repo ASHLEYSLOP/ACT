@@ -26,14 +26,17 @@ the body in place, the way the games swap poses.
 Writes atlas.png (one row per expression, one column per frame, all cells the same size),
 atlas.json (cell size, anchor, frame lists) and avatar.png (a face crop at the sheet's own size).
 """
+
 import json, sys
 from collections import Counter
 from pathlib import Path
 from PIL import Image, ImageChops
 
+if len(sys.argv) not in (3, 4):
+    raise SystemExit("Usage: python3 tools/slice_sprites.py <slice.json> <output folder> [preview.png]")
 cfg_path, out_dir = Path(sys.argv[1]), Path(sys.argv[2])
 preview_path = Path(sys.argv[3]) if len(sys.argv) > 3 else None
-cfg = json.loads(cfg_path.read_text())
+cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
 sheet = Image.open(cfg_path.parent / cfg["sheet"]).convert("RGB")
 W, H = sheet.size
 bg = tuple(cfg["background"]) if cfg.get("background") else Counter(sheet.getdata()).most_common(1)[0][0]
@@ -104,8 +107,10 @@ def same_pixels(a, b, ox, oy):
     x0, y0 = min(0, ox), min(0, oy)
     x1, y1 = max(a.width, ox + b.width), max(a.height, oy + b.height)
     size = (x1 - x0, y1 - y0)
-    A = Image.new("RGBA", size, (0, 0, 0, 0)); A.paste(a, (-x0, -y0))
-    B = Image.new("RGBA", size, (0, 0, 0, 0)); B.paste(b, (ox - x0, oy - y0))
+    A = Image.new("RGBA", size, (0, 0, 0, 0))
+    A.paste(a, (-x0, -y0))
+    B = Image.new("RGBA", size, (0, 0, 0, 0))
+    B.paste(b, (ox - x0, oy - y0))
     d = ImageChops.difference(A, B).split()
     differs = ImageChops.lighter(ImageChops.lighter(d[0], d[1]), ImageChops.lighter(d[2], d[3]))
     equal = differs.point(lambda v: 0 if v else 255)
@@ -130,7 +135,7 @@ for e in cfg["emotions"]:
     boxes = [c[0] for c in found]
     frames = [cut(*c) for c in found]
     emotions.append({"cfg": e, "boxes": boxes, "frames": frames})
-    print(f"{e['name']:<11} {len(frames)} frames  " + " ".join(f"{c[2]-c[0]}x{c[3]-c[1]}" for c in boxes))
+    print(f"{e['name']:<11} {len(frames)} frames  " + " ".join(f"{c[2] - c[0]}x{c[3] - c[1]}" for c in boxes))
 
 
 def bottom_center_guess(a_box, b_box):
@@ -155,7 +160,7 @@ for em in emotions:
         # Frames of one expression are cut to the same size on the sheet, so start from the
         # bottom-centre guess and let the pixel match settle it.
         guess = bottom_center_guess(fbox, box)
-        (ox, oy), score = register(first, f, guess, 12)
+        (ox, oy), _score = register(first, f, guess, 12)
         em["offsets"].append((ox, oy))
 
 # Offset of each expression's first frame relative to the reference expression.
@@ -213,15 +218,20 @@ meta = {
 for ei, em in enumerate(emotions):
     e = em["cfg"]
     n = len(em["frames"])
-    entry = {"row": ei, "frames": n, "label": e.get("label", e["name"]),
-             "idle": e.get("idle", [0]), "talk": e.get("talk", e.get("idle", [0]))}
+    entry = {
+        "row": ei,
+        "frames": n,
+        "label": e.get("label", e["name"]),
+        "idle": e.get("idle", [0]),
+        "talk": e.get("talk", e.get("idle", [0])),
+    }
     if e.get("intro"):
         entry["intro"] = e["intro"]
     bad = [i for i in entry["idle"] + entry["talk"] + entry.get("intro", []) if i >= n]
     if bad:
         sys.exit(f"{e['name']}: frame numbers {bad} don't exist (it has {n} frames)")
     meta["emotions"][e["name"]] = entry
-(out_dir / "atlas.json").write_text(json.dumps(meta, indent=1) + "\n")
+(out_dir / "atlas.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")
 
 # ---- avatar: a face crop at the sheet's own pixel size ----
 av = cfg["avatar"]

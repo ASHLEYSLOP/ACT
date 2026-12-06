@@ -1,0 +1,5 @@
+# Formatting-only commits, skipped by git blame (GitHub reads this file automatically).
+# Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style: format all code with cargo fmt, Biome and Ruff
+1013635a153d67679e9be1c08c969903bfe1363e

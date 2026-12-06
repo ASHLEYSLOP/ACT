@@ -3,6 +3,7 @@ name = "act"
 version = "0.10.0"
 description = "Ashley's Code Tutor"
 edition = "2021"
+rust-version = "1.82"   # Option::is_none_or, &raw mut (1.82); reasons on lint attributes (1.81)
 
 [[bin]]
 name = "act"
@@ -24,6 +25,9 @@ base64 = "0.22"
 trash = "5"
 shared_child = "1"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"   # stopping programs: killing their process group and waiting for them to exit
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSProcessInfo"] }
@@ -39,3 +43,17 @@ codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
+
+# Lints: Clippy's pedantic group as warnings, plus a few chosen restriction lints. Tests may unwrap,
+# expect, panic and print (clippy.toml).
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+map_err_ignore = "warn"
+exit = "warn"
+allow_attributes_without_reason = "warn"

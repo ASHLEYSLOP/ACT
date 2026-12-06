@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds "ACT.app" into ./build.noindex: the web app in ./web, wrapped by the Tauri (Rust) shell in
 # ./src-tauri. (The .noindex suffix keeps Spotlight and Launchpad from listing the build copy.)
-# Pass --install to also install it in /Applications.
+# Pass --install to also install it in /Applications, or --stage-only to only stage the page (step 1), which
+# is all `cargo check`, `cargo clippy` and `cargo test` need (tools/check.sh, the CI checks).
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:$PATH"
@@ -12,6 +13,12 @@ STAGE="build.noindex/web"
 mkdir -p build.noindex
 rm -rf "$STAGE"
 cp -R web "$STAGE"
+# Everything in web/ goes into the app, so a file git doesn't know about is named here (audit ACT-B16).
+UNTRACKED=$(git ls-files --others --exclude-standard web 2>/dev/null || true)
+if [ -n "$UNTRACKED" ]; then
+  echo "Note: these files in web/ aren't in git, but they go into the app:"
+  echo "$UNTRACKED" | sed 's/^/  /'
+fi
 { printf 'window.ACT_ROADMAPS = '; cat curriculum/roadmaps.json; printf ';\n'; } > "$STAGE/js/roadmaps.js"
 python3 -I - "$STAGE/js/characters-data.js" <<'PY'
 import json, sys, pathlib
@@ -25,8 +32,14 @@ for d in sorted(pathlib.Path("web/characters").iterdir()):
 pathlib.Path(sys.argv[1]).write_text("window.ACT_CHARACTERS = " + json.dumps(out) + ";\n")
 PY
 
+if [ "${1:-}" = "--stage-only" ]; then
+  echo "Staged $STAGE"
+  exit 0
+fi
+
 # 2. The program.
-(cd src-tauri && cargo build --release --quiet)
+# --locked: exactly the crate versions in Cargo.lock, never newly resolved ones (audit ACT-B16).
+(cd src-tauri && cargo build --release --locked --quiet)
 
 # 3. The app bundle.
 APP="build.noindex/ACT.app"
@@ -34,10 +47,13 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp src-tauri/target/release/act "$APP/Contents/MacOS/ACT"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-# The version lives in one place, src-tauri/Cargo.toml.
+# The version lives in one place, src-tauri/Cargo.toml, and the bundle id in src-tauri/tauri.conf.json
+# (Tauri keeps the window's place in a folder named after it).
 VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$VERSION" "$APP/Contents/Info.plist"
+BUNDLE_ID=$(python3 -I -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["identifier"])')
+plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$APP/Contents/Info.plist"
 # The tutor's reference library (lesson roadmaps + researched notes).
 K="$APP/Contents/Resources/knowledge"
 mkdir -p "$K/genesis" "$K/nes"
