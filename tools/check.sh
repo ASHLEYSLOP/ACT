@@ -42,6 +42,7 @@ if [ -n "${APP:-}" ]; then
   echo "== In-app self-tests"
   ./build.sh > /dev/null
   tools/selftest.sh tools/test_render.js
+  tools/selftest.sh tools/test_actions.js 90
 fi
 
 echo "All checks passed."

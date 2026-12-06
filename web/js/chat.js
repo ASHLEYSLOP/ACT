@@ -271,7 +271,10 @@
       if (busy && ev.id === busy.id) setStatus(ev.status);
     });
     ACT.native.on('tutor.tool', (ev) => {
-      if (busy && ev.id === busy.id) setStatus('tool', ev);
+      if (busy && ev.id === busy.id) {
+        if (/^Web/.test(ev.name)) busy.msg.usedWeb = true;
+        setStatus('tool', ev);
+      }
     });
     ACT.native.on('tutor.done', (ev) => {
       if (busy && ev.id === busy.id) finish(ev);
@@ -448,6 +451,8 @@
         return `<span class="chip hl-${esc(a.color || 'yellow')}" data-act="${idx}" data-do="rehighlight" data-mid="${msg.id}" data-idx="${idx}">◧ ${a.file ? esc(a.file) + ' ' : 'Highlighted '}${esc(what)}${a.note ? ': ' + esc(a.note) : ''}</span>`;
       }
       case 'run':
+        if (st.held)
+          return `<span class="chip" data-act="${idx}" data-do="run" data-mid="${msg.id}" data-idx="${idx}" title="The tutor looked something up on the web for this reply, so its code waits for you">▶ Run it</span>`;
         return `<span class="chip" data-act="${idx}">▶ Ran your code</span>`;
       case 'lesson':
         return `<span class="chip" data-act="${idx}" data-do="lesson" data-id="${esc(a.id || '')}">→ ${esc(lessonTitle(a.id))}</span>`;
@@ -509,7 +514,7 @@
         const a = (parse(msg.text, false).filter((s) => s.type === 'action')[idx] || {}).action;
         if (!a) return;
         msg.actions = msg.actions || [];
-        msg.actions[idx] = await runAction(a);
+        msg.actions[idx] = await runAction(a, msg);
         const t = tw;
         if (t && t.msgId === msg.id) {
           t.update(renderTutorBody(msg, false), true, t.runActions);
@@ -698,17 +703,19 @@
 
   async function runActions(msg) {
     const segs = parse(msg.text, false).filter((s) => s.type === 'action');
-    for (let i = 0; i < segs.length; i++) msg.actions[i] = await runAction(segs[i].action);
+    for (let i = 0; i < segs.length; i++) msg.actions[i] = await runAction(segs[i].action, msg);
     ACT.scene.activity();
   }
 
-  // Carries out one of the tutor's actions; returns what to remember about it.
-  async function runAction(a) {
+  // Carries out one of the tutor's actions; returns what to remember about it. After a web lookup
+  // (msg.usedWeb), code waits for a click instead of going into the editor or running by itself:
+  // what the tutor read could have been written to trick it (Ashley's decision, audit ACT-B03).
+  async function runAction(a, msg) {
     const rec = {};
     try {
       if (a.type === 'code') {
         const auto = a.apply ? a.apply === 'auto' : ACT.app.fileIsEmpty(a.file);
-        if (auto) {
+        if (auto && !msg.usedWeb) {
           ACT.app.applyCode(a);
           rec.applied = true;
         }
@@ -716,7 +723,8 @@
         if (a.clear) ACT.editor.clearHighlights(a.file);
         else ACT.editor.highlight(a);
       } else if (a.type === 'run') {
-        await ACT.app.run('run', { fromTutor: true });
+        if (msg.usedWeb) rec.held = true;
+        else await ACT.app.run('run', { fromTutor: true });
       } else if (a.type === 'lesson') {
         await ACT.app.switchLesson(a.id, { fromTutor: true });
       } else if (a.type === 'complete') {
@@ -798,6 +806,14 @@
       el.replaceWith(fresh);
       colorize(fresh);
       ACT.app.saveChat(messages);
+    } else if (what === 'run' && msg) {
+      msg.actions[idx] = {};
+      const el = listEl.querySelector(`[data-mid="${msg.id}"]`);
+      const fresh = renderMessage(msg);
+      el.replaceWith(fresh);
+      colorize(fresh);
+      ACT.app.saveChat(messages);
+      ACT.app.run('run');
     } else if (what === 'copy' && action) {
       navigator.clipboard && navigator.clipboard.writeText(action.text);
     } else if (what === 'rehighlight' && action) {
