@@ -54,8 +54,20 @@
   check('tiles.chr is not opened', !ACT.editor.files.includes('tiles.chr'), ACT.editor.files.join(', '));
   check(
     'the chat says tiles.chr was not opened',
-    /Not opened: tiles\.chr/.test(document.querySelector('#chat').innerText),
+    /Not opened: .*tiles\.chr/.test(document.querySelector('#chat').innerText),
     '',
+  );
+  // ...in one note for every such file (review FR10), and the build folder out/ isn't listed at all.
+  const skipNotes = [...document.querySelectorAll('#chat .msg.note')].filter((n) => /Not opened/.test(n.innerText));
+  check(
+    'one note names every file that was not opened',
+    skipNotes.length === 1 && /palette\.pal/.test(skipNotes[0].innerText) && /tiles\.chr/.test(skipNotes[0].innerText),
+    skipNotes.map((n) => n.innerText).join(' | '),
+  );
+  check(
+    "the lesson's out/ folder is left to build tools",
+    !ACT.editor.files.some((n) => n.startsWith('out/')) && !/out\//.test(skipNotes[0]?.innerText || ''),
+    ACT.editor.files.join(', '),
   );
 
   // 3. Leaving a lesson writes only what changed, and tiles.chr survives (B04). util.h starts with a

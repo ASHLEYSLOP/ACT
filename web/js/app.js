@@ -464,7 +464,7 @@
   }
 
   // A lesson's files. One that isn't text (a picture, tile data, another encoding) is left out, so it's
-  // never opened as an empty tab and saved back over (audit ACT-B04); the chat says so once.
+  // never opened as an empty tab and saved back over (audit ACT-B04); the chat says so once, in one note.
   const notedSkips = new Set();
   async function loadLessonFiles(id) {
     const dir = `tracks/${trackId}/lessons/${id}`;
@@ -479,14 +479,20 @@
     }
     const files = [];
     const skipped = [];
+    const news = [];
     for (const n of names) {
       try {
         files.push({ name: n, text: (await ACT.store.read(`${dir}/${n}`)) || '' });
       } catch (e) {
         skipped.push(n);
-        if (!notedSkips.has(`${dir}/${n}`)) ACT.chat.note(`Not opened: ${n} (${e.message})`);
+        if (!notedSkips.has(`${dir}/${n}`)) news.push(`${n} (${e.message})`);
         notedSkips.add(`${dir}/${n}`);
       }
+    }
+    // One note for all of them, however many (review FR10).
+    if (news.length) {
+      const more = news.length > 8 ? `, and ${news.length - 8} more` : '';
+      ACT.chat.note(`Not opened: ${news.slice(0, 8).join(', ')}${more}`);
     }
     return { files, skipped };
   }
@@ -777,12 +783,16 @@
   // lesson and checks again.
   function fileProblem(name, lesson) {
     if (!validName(name)) return "ACT can't use that file name";
+    if (BUILD_FOLDERS.includes(name.split('/')[0].toLowerCase())) return 'out/ and build/ are left to build tools';
     if (lesson && lesson !== lessonId) return null;
     if (unreadable) return "this lesson's folder couldn't be read";
     if (unopened.has(lessonFile(name))) return "it's in the lesson's folder but isn't text ACT can open";
     if (folderClash(name)) return 'a file and a folder in the lesson would have the same name';
     return null;
   }
+
+  // A lesson's folders that build tools fill; ACT doesn't list them (BUILD_FOLDERS in store.rs, review FR10).
+  const BUILD_FOLDERS = ['out', 'build'];
 
   // A lesson's file name: main.c, or a path into its folders, at most three deep (res/sprites.res). Each
   // part starts with a letter, a number or _, so nothing is hidden and nothing leaves the lesson (store.rs

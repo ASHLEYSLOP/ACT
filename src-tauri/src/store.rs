@@ -193,6 +193,11 @@ fn list_dir(u: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+/// A lesson's folders that build tools fill (SGDK's out/, cc65's build/): they aren't listed, so their
+/// files never open as tabs or go to the tutor (Ashley's decision, review FR10). `BUILD_FOLDERS` in
+/// web/js/app.js is the same list.
+const BUILD_FOLDERS: [&str; 2] = ["out", "build"];
+
 /// Adds the files in one folder to `names`, each as `prefix` + its name, and goes into its sub-folders.
 fn add_files(entries: fs::ReadDir, prefix: &str, names: &mut Vec<String>) -> Result<(), String> {
     for entry in entries.filter_map(Result::ok) {
@@ -204,9 +209,11 @@ fn add_files(entries: fs::ReadDir, prefix: &str, names: &mut Vec<String>) -> Res
         }
         let path = format!("{prefix}{name}");
         // file_type doesn't follow links: a link to a folder is listed as a file, and reading it fails.
+        let build_folder =
+            prefix.is_empty() && BUILD_FOLDERS.contains(&name.to_lowercase().as_str());
         if !entry.file_type().is_ok_and(|t| t.is_dir()) {
             names.push(path);
-        } else if prefix.matches('/').count() < MAX_FOLDERS {
+        } else if !build_folder && prefix.matches('/').count() < MAX_FOLDERS {
             let sub = fs::read_dir(entry.path()).map_err(|e| format!("{path}: {e}"))?;
             add_files(sub, &format!("{path}/"), names)?;
         }
@@ -366,6 +373,9 @@ mod tests {
             "a/b/c/d/too-deep.h",
             ".git/config",
             "res/.DS_Store",
+            "out/rom.bin",
+            "Build/game.o",
+            "src/build/kept.c",
         ] {
             let file = dir.join(name);
             fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -377,6 +387,7 @@ mod tests {
                 "a/b/c/deepest.h",
                 "main.c",
                 "res/sprites.res",
+                "src/build/kept.c",
                 "src/game/player.c"
             ]
             .map(String::from)

@@ -47,6 +47,29 @@ cases['context-c-lesson-3'] = ACT.prompts.context({
   learnerName: 'Ashley',
 });
 
+// Long files: the open one is sent whole, the others share what's left, and one past that is only named.
+{
+  const ctx = ACT.prompts.context({
+    track: R.c,
+    trackId: 'c',
+    lessons: R.c.lessons,
+    lesson,
+    index: 2,
+    total: R.c.lessons.length,
+    status: 'in progress',
+    files: { 'a.c': 'a\n'.repeat(20000), 'b.c': 'b\n'.repeat(20000), 'c.c': 'c\n'.repeat(20000), 'd.c': 'd\n' },
+    activeFile: 'c.c',
+    cursor: { line: 1, column: 1 },
+  });
+  cases['context-long-files'] = ctx
+    .split('\n')
+    .filter((l) => /^===|truncated|not sent/.test(l))
+    .concat([
+      `sent of the files: ${['a', 'b', 'c', 'd'].map((x) => (ctx.match(new RegExp(`\\| ${x}$`, 'gm')) || []).length * 2).join(' + ')} characters`,
+    ])
+    .join('\n');
+}
+
 const replies = {
   plain: 'Hello! **Welcome** to C.\n\n- one\n- two',
   everything:

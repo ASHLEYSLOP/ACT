@@ -1,5 +1,7 @@
 A data folder for tools/test_files.js (tools/selftest.sh copies it in first):
-- `tracks/c/lessons/c-01/tiles.chr` isn't text, so the lesson must not open it or save over it.
+- `tracks/c/lessons/c-01/tiles.chr` and `palette.pal` aren't text, so the lesson must not open them or save
+  over them, and one chat note names both.
+- `tracks/c/lessons/c-01/out/` is a build folder, so ACT doesn't list it.
 - `tracks/c/lessons/c-03/main.c` is the lesson's only file and isn't UTF-8 (it's Windows-1252), so ACT
   must not open it, make an empty main.c in its place, or let anything else write to it.
 - `tracks/cpp/state.json` is damaged, so ACT must set it aside and say so.

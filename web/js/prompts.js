@@ -137,6 +137,10 @@ ${roadmapText(lessons)}
 ${others}${persona ? '\n\n' + persona : ''}`;
   }
 
+  // How much of the lesson's files goes with each message: one file, and all of them together (review FR10).
+  const FILE_CHARS = 40000;
+  const FILES_CHARS = 100000;
+
   function numbered(text) {
     const lines = String(text).split('\n');
     if (lines.length && lines[lines.length - 1] === '') lines.pop();
@@ -171,14 +175,22 @@ ${others}${persona ? '\n\n' + persona : ''}`;
     parts.push(`Lesson goals: ${(lesson.goals || []).join('; ')}`);
     const names = Object.keys(files);
     if (!names.length) parts.push('Files: none yet');
+    // The open file is always sent (up to FILE_CHARS); the others share what's left of FILES_CHARS, and
+    // one past that is named but not sent (review FR10).
+    let room = FILES_CHARS - Math.min((files[activeFile] || '').length, FILE_CHARS);
     for (const n of names) {
       const t = files[n];
       const head = `=== ${n}${n === activeFile ? ` (open in editor, cursor at line ${cursor ? cursor.line : 1})` : ''} ===`;
-      parts.push(
-        head +
-          '\n' +
-          (t.trim() ? numbered(t.length > 40000 ? t.slice(0, 40000) + '\n[...file truncated...]' : t) : '(empty file)'),
-      );
+      const most = n === activeFile ? FILE_CHARS : Math.min(FILE_CHARS, room);
+      let body;
+      if (!t.trim()) body = '(empty file)';
+      else if (most <= 0) body = "(not sent: the lesson's files are too long to send all at once)";
+      else {
+        const cut = t.slice(0, most);
+        if (n !== activeFile) room -= cut.length;
+        body = numbered(cut.length < t.length ? cut + '\n[...file truncated...]' : t);
+      }
+      parts.push(`${head}\n${body}`);
     }
     if (selection && selection.text)
       parts.push(
