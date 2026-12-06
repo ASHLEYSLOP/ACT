@@ -230,14 +230,28 @@ pub fn remove(path: &str) -> Result<(), String> {
 }
 
 /// Removes the file's folder if it's empty, then that folder's folder, and so on, `levels` folders up at
-/// most. A folder that isn't empty (or is already gone) stops it.
+/// most. A folder that isn't empty (or is already gone) stops it. Finder's `.DS_Store` doesn't count: a
+/// folder left behind would keep a file of its name from being saved (review FR04).
 fn remove_empty_folders(file: &Path, levels: usize) {
     let mut dir = file.parent();
     for _ in 0..levels {
         match dir {
-            Some(d) if fs::remove_dir(d).is_ok() => dir = d.parent(),
+            Some(d) if empty_but_ds_store(d) && fs::remove_dir(d).is_ok() => dir = d.parent(),
             _ => break,
         }
+    }
+}
+
+/// Whether the folder holds nothing but (perhaps) a `.DS_Store`, which is then deleted.
+fn empty_but_ds_store(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    let names: Vec<_> = entries.flatten().map(|e| e.file_name()).collect();
+    match names.as_slice() {
+        [] => true,
+        [only] if only == ".DS_Store" => fs::remove_file(dir.join(only)).is_ok(),
+        _ => false,
     }
 }
 
@@ -395,8 +409,10 @@ mod tests {
         remove_empty_folders(&deep, 2);
         assert!(!dir.join("lesson/src/game").exists());
         assert!(dir.join("lesson/src").exists());
-        // main.c was deleted: src/ goes, and the lesson folder (beyond `levels`) stays.
+        // main.c was deleted: src/ goes even with Finder's .DS_Store in it (review FR04), and the
+        // lesson folder (beyond `levels`) stays.
         fs::remove_file(&other).unwrap();
+        fs::write(dir.join("lesson/src/.DS_Store"), "").unwrap();
         remove_empty_folders(&other, 1);
         assert!(!dir.join("lesson/src").exists());
         assert!(dir.join("lesson").exists());
