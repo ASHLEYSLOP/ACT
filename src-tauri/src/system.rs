@@ -37,27 +37,31 @@ pub fn open_url(url: &str) {
         return;
     }
     #[cfg(target_os = "macos")]
-    let _ = Command::new("open").arg(url).spawn();
+    start(Command::new("open").arg(url));
     #[cfg(target_os = "windows")]
-    let _ = Command::new("rundll32")
-        .args(["url.dll,FileProtocolHandler", url])
-        .spawn();
+    start(Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]));
     #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = Command::new("xdg-open").arg(url).spawn();
+    start(Command::new("xdg-open").arg(url));
 }
 
 /// Shows a file or folder selected in Finder (or Explorer).
 pub fn reveal(path: &Path) {
     #[cfg(target_os = "macos")]
-    let _ = Command::new("open").arg("-R").arg(path).spawn();
+    start(Command::new("open").arg("-R").arg(path));
     #[cfg(target_os = "windows")]
-    let _ = Command::new("explorer")
-        .arg(format!("/select,{}", path.display()))
-        .spawn();
+    start(Command::new("explorer").arg(format!("/select,{}", path.display())));
     #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = Command::new("xdg-open")
-        .arg(path.parent().unwrap_or(path))
-        .spawn();
+    start(Command::new("xdg-open").arg(path.parent().unwrap_or(path)));
+}
+
+/// Starts a helper (`open`, …) and waits for it on its own thread, so it doesn't linger as a zombie
+/// process until ACT quits (audit ACT-B13).
+fn start(cmd: &mut Command) {
+    if let Ok(mut child) = cmd.spawn() {
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
 }
 
 pub fn home() -> PathBuf {

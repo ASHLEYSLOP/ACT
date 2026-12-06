@@ -52,7 +52,22 @@ fn emit(id: &str, kind: &str, mut fields: Value) {
 
 // ---------- finding the CLI and signing in ----------
 
+/// Where Claude Code was last found. It's checked again before each use, so a moved or removed CLI is
+/// looked for afresh; a CLI installed later is found on the next message.
+static FOUND: Mutex<Option<PathBuf>> = Mutex::new(None);
+
 pub fn find_cli() -> Option<PathBuf> {
+    let mut found = FOUND
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(p) = found.as_ref().filter(|p| system::is_executable(p)) {
+        return Some(p.clone());
+    }
+    *found = look_for_cli();
+    found.clone()
+}
+
+fn look_for_cli() -> Option<PathBuf> {
     let home = system::home();
     let mut candidates = vec![
         home.join(".local/bin/claude"),
@@ -71,18 +86,27 @@ pub fn find_cli() -> Option<PathBuf> {
     if let Some(hit) = candidates.into_iter().find(|p| system::is_executable(p)) {
         return Some(hit);
     }
-    // Apps started from the Dock don't get the shell's PATH, so ask a login shell.
+    // Apps started from the Dock don't get the shell's PATH, so ask your shell, as a Terminal window
+    // would start it: interactive, so it reads ~/.zshrc too, where nvm and fnm set PATH (audit ACT-B13).
+    // It gives up after 10 seconds, and whatever else the shell prints is skipped.
     #[cfg(unix)]
     {
-        let out = Command::new("/bin/zsh")
-            .args(["-lc", "command -v claude"])
-            .stderr(Stdio::null())
-            .output()
-            .ok()?;
-        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let p = PathBuf::from(&s);
-        if !s.is_empty() && system::is_executable(&p) {
-            return Some(p);
+        let shell = std::env::var("SHELL")
+            .ok()
+            .filter(|s| s.starts_with('/'))
+            .unwrap_or_else(|| "/bin/zsh".into());
+        let out = run_quick(
+            Path::new(&shell),
+            &["-ilc", "command -v claude"],
+            Duration::from_secs(10),
+        );
+        let hit = out
+            .lines()
+            .rev()
+            .map(|l| PathBuf::from(l.trim()))
+            .find(|p| p.is_absolute() && system::is_executable(p));
+        if hit.is_some() {
+            return hit;
         }
     }
     // Windows: untested: ACT has only been built for macOS so far (Windows is a later goal).

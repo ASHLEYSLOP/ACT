@@ -294,6 +294,11 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
     }
     cmd.env("TERM", "dumb");
     cmd.env("UBSAN_OPTIONS", "print_stacktrace=1");
+    // ACT started from the Dock has no locale, so a program that calls setlocale() would print "?"
+    // for every accented letter (audit ACT-B13).
+    if std::env::var_os("LANG").is_none() {
+        cmd.env("LANG", "en_US.UTF-8");
+    }
     let mut child = match pair.slave.spawn_command(cmd) {
         Ok(c) => c,
         Err(e) => return fail(format!("Couldn't start the program: {e}\n")),
