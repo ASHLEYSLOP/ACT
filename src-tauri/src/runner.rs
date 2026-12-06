@@ -262,7 +262,7 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
         Err(e) => return fail(format!("Couldn't start the program: {e}\n")),
     };
     drop(pair.slave);
-    let (Ok(mut reader), Ok(writer)) = (pair.master.try_clone_reader(), pair.master.take_writer())
+    let (Ok(reader), Ok(writer)) = (pair.master.try_clone_reader(), pair.master.take_writer())
     else {
         let _ = child.kill();
         return fail("Couldn't connect to the program's terminal.\n".into());
@@ -288,35 +288,7 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
     }
     emit(id, "run.phase", json!({ "phase": "run" }));
 
-    // Output: read until the terminal closes, stopping runaway programs at 2 MB.
-    let (done_tx, done_rx) = mpsc::channel::<()>();
-    thread::spawn(move || {
-        let mut buf = [0u8; 16384];
-        let mut total = 0usize;
-        loop {
-            match reader.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    total += n;
-                    emit(
-                        id,
-                        "run.out",
-                        json!({ "text": String::from_utf8_lossy(&buf[..n]) }),
-                    );
-                    if total > OUTPUT_LIMIT {
-                        emit(
-                            id,
-                            "run.out",
-                            json!({ "text": "\n[ACT stopped the program: it printed more than 2 MB.]\n" }),
-                        );
-                        stop();
-                        break;
-                    }
-                }
-            }
-        }
-        let _ = done_tx.send(());
-    });
+    let done_rx = output_thread(id, reader);
 
     // Exit: wait for the program, give the last output a moment to arrive, then report.
     let master = pair.master;
@@ -350,6 +322,54 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
     });
 }
 
+/// The program's output so far as text, leaving in `pending` an unfinished character or escape code
+/// at the end: a read can stop in the middle of one, and decoding it then would show "�" or a stray
+/// "[2J" (audit ACT-B10). The rest arrives with the next read.
+fn take_text(pending: &mut Vec<u8>) -> String {
+    let mut cut = pending.len() - unfinished_character(pending);
+    cut -= unfinished_escape(&pending[..cut]);
+    let text = String::from_utf8_lossy(&pending[..cut]).into_owned();
+    pending.drain(..cut);
+    text
+}
+
+/// How many bytes at the end begin a UTF-8 character that hasn't fully arrived.
+fn unfinished_character(bytes: &[u8]) -> usize {
+    for back in 1..=bytes.len().min(3) {
+        let byte = bytes[bytes.len() - back];
+        if byte & 0b1100_0000 == 0b1000_0000 {
+            continue; // a continuation byte: the character started further back
+        }
+        let width = match byte {
+            0xC0..=0xDF => 2,
+            0xE0..=0xEF => 3,
+            0xF0..=0xF7 => 4,
+            _ => 1,
+        };
+        return if width > back { back } else { 0 };
+    }
+    0
+}
+
+/// How many bytes at the end are an escape code (ESC, or ESC [ and parameters) still missing its
+/// final letter. Never more than 32, so stray bytes can't hold output back.
+fn unfinished_escape(bytes: &[u8]) -> usize {
+    let Some(esc) = bytes.iter().rposition(|&b| b == 0x1b) else {
+        return 0;
+    };
+    let rest = &bytes[esc + 1..];
+    let unfinished = match rest.first() {
+        None => true,
+        Some(b'[') => rest[1..].iter().all(|b| (0x20..=0x3f).contains(b)),
+        Some(_) => false,
+    };
+    if unfinished && rest.len() < 32 {
+        rest.len() + 1
+    } else {
+        0
+    }
+}
+
 /// Variables a learner's program doesn't get: Claude Code's and Anthropic's (API keys included).
 fn hidden_from_programs(key: &str) -> bool {
     key.starts_with("CLAUDE") || key.starts_with("ANTHROPIC_")
@@ -368,6 +388,48 @@ fn signal_name(num: i32, raw: &str) -> String {
 }
 
 /// Typed input goes to the program as if typed in a terminal ("\u{4}" = end of input, like Control-D).
+/// Reads the program's output until its terminal closes and sends it to the page as text, stopping
+/// runaway programs at 2 MB. The receiver hears when reading has finished.
+fn output_thread(id: u64, mut reader: Box<dyn Read + Send>) -> mpsc::Receiver<()> {
+    let (done_tx, done_rx) = mpsc::channel::<()>();
+    thread::spawn(move || {
+        let mut buf = [0u8; 16384];
+        let mut pending = Vec::new();
+        let mut total = 0usize;
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    total += n;
+                    pending.extend_from_slice(&buf[..n]);
+                    let text = take_text(&mut pending);
+                    if !text.is_empty() {
+                        emit(id, "run.out", json!({ "text": text }));
+                    }
+                    if total > OUTPUT_LIMIT {
+                        emit(
+                            id,
+                            "run.out",
+                            json!({ "text": "\n[ACT stopped the program: it printed more than 2 MB.]\n" }),
+                        );
+                        stop();
+                        break;
+                    }
+                }
+            }
+        }
+        if !pending.is_empty() {
+            emit(
+                id,
+                "run.out",
+                json!({ "text": String::from_utf8_lossy(&pending) }),
+            );
+        }
+        let _ = done_tx.send(());
+    });
+    done_rx
+}
+
 /// Typed input goes to the program from its own thread: when a program isn't reading, the terminal's
 /// input queue fills up and the write waits, which must never hold up Stop or Quit (audit ACT-B05).
 /// Returns where to send the input; the thread ends when the program does.
@@ -473,6 +535,35 @@ mod tests {
         for key in ["PATH", "HOME", "LANG", "TERM"] {
             assert!(!hidden_from_programs(key), "{key}");
         }
+    }
+
+    /// Feeds the reads to take_text one by one, as the output thread does, and returns what was sent.
+    fn decode(reads: &[&[u8]]) -> Vec<String> {
+        let mut pending = Vec::new();
+        reads
+            .iter()
+            .map(|read| {
+                pending.extend_from_slice(read);
+                take_text(&mut pending)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn characters_split_between_reads_arrive_whole() {
+        // "é" is C3 A9; "█" is E2 96 88.
+        assert_eq!(decode(&[b"a\xC3", b"\xA9b"]), ["a", "éb"]);
+        assert_eq!(decode(&[b"\xE2", b"\x96", b"\x88!"]), ["", "", "█!"]);
+        assert_eq!(decode(&[b"plain"]), ["plain"]);
+        // A byte that can never be part of a character still shows as a replacement mark.
+        assert_eq!(decode(&[b"a\xFFb"]), ["a\u{FFFD}b"]);
+    }
+
+    #[test]
+    fn escape_codes_split_between_reads_arrive_whole() {
+        assert_eq!(decode(&[b"ab\x1b[2", b"Jcd"]), ["ab", "\x1b[2Jcd"]);
+        assert_eq!(decode(&[b"x\x1b", b"[0m"]), ["x", "\x1b[0m"]);
+        assert_eq!(decode(&[b"x\x1b[0m"]), ["x\x1b[0m"]);
     }
 
     #[test]
