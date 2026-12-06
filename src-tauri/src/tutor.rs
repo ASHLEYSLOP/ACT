@@ -340,7 +340,11 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
         .lock()
         .unwrap()
         .insert(id.to_string(), child.clone());
-    STOPPED.lock().unwrap().remove(id);
+    // A Stop pressed before the process started (finding the CLI can take a few seconds) still
+    // counts (audit ACT-B12).
+    if STOPPED.lock().unwrap().contains(id) {
+        let _ = child.kill();
+    }
 
     if let Some(mut stdin) = child.take_stdin() {
         let _ = stdin.write_all(prompt.as_bytes());
