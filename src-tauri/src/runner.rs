@@ -391,6 +391,11 @@ fn take_text(pending: &mut Vec<u8>) -> String {
     text
 }
 
+/// What's still held back when the output ends: shown as it is, a broken character as "�".
+fn last_text(pending: &[u8]) -> String {
+    String::from_utf8_lossy(pending).into_owned()
+}
+
 /// How many bytes at the end begin a UTF-8 character that hasn't fully arrived.
 fn unfinished_character(bytes: &[u8]) -> usize {
     for back in 1..=bytes.len().min(3) {
@@ -410,7 +415,8 @@ fn unfinished_character(bytes: &[u8]) -> usize {
 }
 
 /// How many bytes at the end are an escape code (ESC, or ESC [ and parameters) still missing its
-/// final letter. Never more than 32, so stray bytes can't hold output back.
+/// final letter. Never more than 64, so stray bytes can't hold output back; the longest common code,
+/// a 24-bit text and background color, is 36 bytes after the ESC.
 fn unfinished_escape(bytes: &[u8]) -> usize {
     let Some(esc) = bytes.iter().rposition(|&b| b == 0x1b) else {
         return 0;
@@ -421,7 +427,7 @@ fn unfinished_escape(bytes: &[u8]) -> usize {
         Some(b'[') => rest[1..].iter().all(|b| (0x20..=0x3f).contains(b)),
         Some(_) => false,
     };
-    if unfinished && rest.len() < 32 {
+    if unfinished && rest.len() < 64 {
         rest.len() + 1
     } else {
         0
@@ -445,7 +451,6 @@ fn signal_name(num: i32, raw: &str) -> String {
     }
 }
 
-/// Typed input goes to the program as if typed in a terminal ("\u{4}" = end of input, like Control-D).
 /// Reads the program's output until its terminal closes and sends it to the page as text, stopping
 /// runaway programs at 2 MB. The receiver hears when reading has finished.
 fn output_thread(id: u64, mut reader: Box<dyn Read + Send>) -> mpsc::Receiver<()> {
@@ -477,11 +482,7 @@ fn output_thread(id: u64, mut reader: Box<dyn Read + Send>) -> mpsc::Receiver<()
             }
         }
         if !pending.is_empty() {
-            emit(
-                id,
-                "run.out",
-                json!({ "text": String::from_utf8_lossy(&pending) }),
-            );
+            emit(id, "run.out", json!({ "text": last_text(&pending) }));
         }
         let _ = done_tx.send(());
     });
@@ -507,6 +508,7 @@ fn input_thread(mut writer: Box<dyn Write + Send>) -> mpsc::Sender<Vec<u8>> {
     input
 }
 
+/// Typed input goes to the program as if typed in a terminal ("\u{4}" = end of input, like Control-D).
 pub fn send(text: &str) {
     let s = state();
     if let Some(r) = s.running.as_ref() {
@@ -579,8 +581,8 @@ fn wait_for_exit(pid: u32) {
 #[cfg(not(unix))]
 fn wait_for_exit(_pid: u32) {}
 
-/// Kills a program and every process it started: it leads its own process group, because the
-/// terminal made it a session leader.
+/// Kills a program and every process it started. It leads its own process group because portable-pty
+/// calls setsid() before starting it; if that ever changed, this would quietly kill nothing.
 #[cfg(unix)]
 fn kill_group(pid: u32) {
     if let Ok(pid) = libc::pid_t::try_from(pid) {
@@ -657,6 +659,40 @@ mod tests {
         assert_eq!(decode(&[b"ab\x1b[2", b"Jcd"]), ["ab", "\x1b[2Jcd"]);
         assert_eq!(decode(&[b"x\x1b", b"[0m"]), ["x", "\x1b[0m"]);
         assert_eq!(decode(&[b"x\x1b[0m"]), ["x\x1b[0m"]);
+    }
+
+    #[test]
+    fn four_byte_characters_split_between_reads_arrive_whole() {
+        // "😀" is F0 9F 98 80.
+        assert_eq!(decode(&[b"a\xF0\x9F\x98", b"\x80b"]), ["a", "😀b"]);
+        assert_eq!(
+            decode(&[b"\xF0", b"\x9F", b"\x98", b"\x80"]),
+            ["", "", "", "😀"]
+        );
+    }
+
+    #[test]
+    fn long_escape_codes_are_held_only_up_to_the_cap() {
+        // A 24-bit text and background color: 35 bytes after the ESC before its final letter.
+        let color = b"\x1b[38;2;255;255;255;48;2;255;255;255";
+        assert_eq!(
+            decode(&[color, b"m!"]),
+            ["", "\x1b[38;2;255;255;255;48;2;255;255;255m!"]
+        );
+        // Past the cap nothing is held back, so stray bytes can't hide output.
+        let long = [b"\x1b[".as_slice(), &[b'1'; 70]].concat();
+        let shown = String::from_utf8(long.clone()).unwrap();
+        assert_eq!(decode(&[&long]), [shown]);
+    }
+
+    #[test]
+    fn what_is_held_back_is_shown_when_the_output_ends() {
+        let mut pending = b"ok\xE2\x96".to_vec();
+        assert_eq!(take_text(&mut pending), "ok");
+        assert_eq!(last_text(&pending), "\u{FFFD}");
+        let mut pending = b"x\x1b[2".to_vec();
+        assert_eq!(take_text(&mut pending), "x");
+        assert_eq!(last_text(&pending), "\x1b[2");
     }
 
     #[test]

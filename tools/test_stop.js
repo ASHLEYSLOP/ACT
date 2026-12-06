@@ -37,6 +37,8 @@
   document.querySelector('.sel-dot[data-kind="none"]').click();
   document.querySelector('.sel-start').click();
   await until(() => document.body.classList.contains('in-track'));
+  // The lesson's files load after the course opens (review R12).
+  await until(() => ACT.editor.files.includes('main.c'));
   await until(() => !ACT.chat.busy);
 
   // 1. Ignores SIGHUP and never reads input; three long typed lines fill the terminal's input queue.
@@ -53,7 +55,7 @@
   check('Stop ends a stubborn program', stopped, 'still running after 5 s');
   if (stopped) log(`stopped after ${Date.now() - t0} ms`);
 
-  // 2. 150 KB of two- and three-byte characters arrive in many reads; none may be broken.
+  // 2. 100 KB of two- and three-byte characters arrive in many reads; none may be broken.
   setCode(
     '#include <stdio.h>\n\nint main(void) {\n    for (int i = 0; i < 20000; i++) fputs("é█", stdout);\n    puts("");\n    return 0;\n}\n',
   );

@@ -26,7 +26,7 @@ trash = "5"
 shared_child = "1"
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"   # signals for stopping programs and tutor replies
+libc = "0.2"   # stopping programs: killing their process group and waiting for them to exit
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
