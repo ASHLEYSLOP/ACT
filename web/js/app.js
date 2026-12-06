@@ -371,6 +371,7 @@
     // A reply still arriving for the course you were in carries on in the background (ACT-F03), and
     // nothing is saved into a lesson until the new course's lesson has loaded.
     ACT.chat.leave();
+    const hold = ACT.chat.hold(id);
     lessonId = null;
     await ACT.chat.flushAway();
     const st = (await readState(id)) || {
@@ -380,7 +381,7 @@
       added: [],
       openFile: {},
     };
-    if (token !== switchSeq) return;
+    if (token !== switchSeq) return ACT.chat.unhold(hold);
     trackId = id;
     state = st;
     if (choice) state.character = choice;
@@ -415,7 +416,7 @@
       ACT.sound.play('scenechange', { volume: 0.6 });
     }
     const chat = await ACT.store.readJSON(`tracks/${id}/chat.json`, []);
-    if (token !== switchSeq) return;
+    if (token !== switchSeq) return ACT.chat.unhold(hold);
     ACT.chat.load({ id }, chat);
     ACT.chat.refresh();
     renderClaudeBanner();
@@ -634,8 +635,10 @@
 
   let chatTimer = null;
   let chatWrite = null; // the chat save waiting for its timer
-  function saveChat(messages) {
-    if (!trackId) return;
+  // Saves a course's chat. `course` is the course the messages belong to: nothing is saved once that
+  // course isn't the open one, so one course's chat never goes into another's file (review LB04).
+  function saveChat(messages, course) {
+    if (!trackId || course !== trackId) return;
     const id = trackId;
     clearTimeout(chatTimer);
     chatWrite = () =>
@@ -659,7 +662,9 @@
   async function saveAwayReply(id, msg, { started, done }) {
     await flushChat();
     const chat = await ACT.store.readJSON(`tracks/${id}/chat.json`, []);
-    chat.push(msg);
+    const i = chat.findIndex((m) => m && m.id === msg.id);
+    if (i >= 0) chat[i] = msg;
+    else chat.push(msg);
     await ACT.store.writeJSON(`tracks/${id}/chat.json`, chat);
     const st = await readState(id);
     if (!st) return;
@@ -667,6 +672,24 @@
     st.done = st.done || {};
     for (const l of done) if (!st.done[l]) st.done[l] = new Date().toISOString();
     await ACT.store.writeJSON(`tracks/${id}/state.json`, st);
+  }
+
+  // A reply for the open course that finished in the background and now waits in its chat: its Claude
+  // conversation counts as started, and lessons it marked finished are recorded.
+  function recordReply({ started, done }) {
+    if (!trackId || !state) return;
+    if (started) state.sessionStarted = true;
+    for (const l of done) if (!state.done[l]) state.done[l] = new Date().toISOString();
+    if (lessonId) renderRail();
+    saveState();
+  }
+
+  // The open lesson's file with this name in any case. macOS ignores case in file names, so the tutor's
+  // Main.c is the learner's main.c and must never be a second file saved over it (review LB06).
+  function lessonFile(name) {
+    if (typeof name !== 'string') return name;
+    const lower = name.toLowerCase();
+    return [...Object.keys(ACT.editor.getFiles()), ...unopened].find((n) => n.toLowerCase() === lower) || name;
   }
 
   // Why ACT can't put text into this file, or null if it can. Some names are never allowed. A file in the
@@ -677,7 +700,7 @@
       return typeof name === 'string' && name.includes('/')
         ? "lessons don't have folders"
         : "ACT can't use that file name";
-    if ((!lesson || lesson === lessonId) && unopened.has(name))
+    if ((!lesson || lesson === lessonId) && unopened.has(lessonFile(name)))
       return "it's in the lesson's folder but isn't text ACT can open";
     return null;
   }
@@ -695,12 +718,13 @@
       await ACT.ui.alert('Use letters, numbers, dots, dashes and underscores only.');
       return;
     }
-    if (unopened.has(name)) {
-      await ACT.ui.alert(`${name} is already in this lesson's folder, but it isn't text ACT can open.`);
+    const existing = lessonFile(name);
+    if (unopened.has(existing)) {
+      await ACT.ui.alert(`${existing} is already in this lesson's folder, but it isn't text ACT can open.`);
       return;
     }
-    if (!ACT.editor.createFile(name, '')) {
-      await ACT.ui.alert(`${name} already exists.`);
+    if (existing !== name || !ACT.editor.createFile(name, '')) {
+      await ACT.ui.alert(`${existing} already exists.`);
       return;
     }
     await saveNow();
@@ -732,7 +756,7 @@
 
   function fileIsEmpty(name) {
     const files = ACT.editor.getFiles();
-    const n = name || ACT.editor.active;
+    const n = name ? lessonFile(name) : ACT.editor.active;
     return !files[n] || !files[n].trim();
   }
 
@@ -740,7 +764,7 @@
   // swapped for the open file (audit ACT-F02): returns null.
   function applyCode(a) {
     if (fileProblem(a.file)) return null;
-    const r = ACT.editor.applyCode({ file: a.file, text: a.text, lines: a.lines, after: a.after });
+    const r = ACT.editor.applyCode({ file: lessonFile(a.file), text: a.text, lines: a.lines, after: a.after });
     if (character()) ACT.sound.play('evidenceshoop', { volume: 0.6 });
     saveNow();
     return r;
@@ -992,6 +1016,7 @@
     currentLessonId,
     currentTrackId: () => trackId,
     saveAwayReply,
+    recordReply,
     trackState,
     saveState,
     saveChat,

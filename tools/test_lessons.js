@@ -1,8 +1,10 @@
 // Self-test (tools/selftest.sh): a reply belongs to the lesson it was asked in (Ashley's decision,
 // audit ACT-F01/F03), switches can't save one lesson's code into another (ACT-F05), a lesson's
 // introduction waits for a busy tutor instead of being lost (ACT-F04), and two sends at once make one
-// request (ACT-F11). Also passes with a tutor character, whose typed replies run their actions as
-// they're reached.
+// request (ACT-F11). A reply keeps its web-lookup hold in the background (review LB01), isn't lost
+// when it finishes as you leave or re-enter its course (LB03, LB04), and a tutor lesson switch that
+// doesn't happen can't put code into the open lesson (LB05). The tutor's Main.c is the lesson's main.c
+// (LB06).
 (async () => {
   const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -32,7 +34,10 @@
     else held.push(args.id);
     return Promise.resolve(true);
   })(ACT.native.call);
-  const reply = (text) => ACT.native.receive({ kind: 'tutor.done', id: held.shift(), text, model: 'claude-opus-5-5' });
+  const reply = (text) => {
+    if (held.length !== 1) log(`FAIL a test reply expected one waiting request, found ${held.length}`);
+    ACT.native.receive({ kind: 'tutor.done', id: held.shift(), text, model: 'claude-opus-5-5' });
+  };
   const code = (text) => `Here:\n\n\`\`\`c file=main.c apply=auto\n${text}\n\`\`\`\n\n<act:run/>`;
   const idle = () => until(() => !ACT.chat.busy && !ACT.chat.typing);
   const setCode = (text) =>
@@ -44,15 +49,23 @@
   const disk = (lesson) => ACT.store.read(`tracks/c/lessons/${lesson}/main.c`);
   const greeted = (lesson) => sends.some((p) => p.includes(`(${lesson}) for the first time`));
   const last = () => [...document.querySelectorAll('.msg.tutor')].pop();
-  const openCourse = async () => {
+  // beforeStart: runs on the character screen, just before the course opens.
+  const openCourse = async (beforeStart) => {
     await until(() => document.querySelector('.hm-course[data-track="c"]'));
     document.querySelector('.hm-course[data-track="c"]').click();
     await until(() => document.body.classList.contains('at-select'));
     await wait(300);
     document.querySelector('.sel-dot[data-kind="none"]').click();
+    if (beforeStart) beforeStart();
     document.querySelector('.sel-start').click();
     await until(() => document.body.classList.contains('in-track'));
   };
+  const goHome = async () => {
+    await ACT.app.showHome();
+    await until(() => document.body.classList.contains('at-home'));
+  };
+  const chatOnDisk = async () =>
+    (await ACT.store.readJSON('tracks/c/chat.json', [])).map((m) => m.text || '').join('\n');
 
   await openCourse();
   await idle();
@@ -175,5 +188,126 @@
   await idle();
   await wait(300);
   check('it lands in the lesson it was asked in', /BACK_AGAIN/.test(editorCode()), editorCode());
+
+  // 7. A web lookup while you're at the course list still makes the reply's code wait for a click when
+  //    you come back before it finishes (B03, LB01).
+  ACT.chat.send('Look it up');
+  await wait(200);
+  await goHome();
+  ACT.native.receive({ kind: 'tutor.tool', id: held[0], name: 'WebSearch', detail: 'sgdk sprites' });
+  await openCourse();
+  await until(() => ACT.app.currentLessonId() === 'c-04');
+  await wait(300);
+  const runsWeb = runs;
+  reply(code('// FROM_THE_WEB'));
+  await wait(500);
+  await idle();
+  await wait(300);
+  check(
+    'after a web lookup in the background, the code waits for a click',
+    !/FROM_THE_WEB/.test(editorCode()) &&
+      /FROM_THE_WEB/.test(last().textContent) &&
+      last().querySelector('[data-do="apply"]'),
+    `${editorCode()} | ${last().innerText}`,
+  );
+  check('and nothing runs', runs === runsWeb, `${runs - runsWeb} runs`);
+
+  // 8. A reply that finishes just as you go to the course list is saved into its course (LB04). Its
+  //    course's progress file is slow to write, so you leave while it's being finished.
+  ACT.chat.send('Quick question');
+  await wait(200);
+  const writeJSON = ACT.store.writeJSON;
+  ACT.store.writeJSON = async (path, obj) => {
+    if (path === 'tracks/c/state.json') await wait(300);
+    return writeJSON(path, obj);
+  };
+  reply(code('// AS_YOU_LEFT'));
+  await goHome();
+  await wait(600);
+  ACT.store.writeJSON = writeJSON;
+  await ACT.chat.flushAway();
+  check('a reply that finishes as you leave is kept', /AS_YOU_LEFT/.test(await chatOnDisk()), 'not in chat.json');
+
+  // 9. A reply that finishes while you're opening its course shows in the chat and stays there (LB03).
+  //    The chat file is read just before the reply's background save writes it.
+  await openCourse();
+  await until(() => ACT.app.currentLessonId() === 'c-04');
+  await idle();
+  ACT.chat.send('One more');
+  await wait(200);
+  await goHome();
+  const readJSON = ACT.store.readJSON;
+  await openCourse(() => {
+    let armed = true;
+    ACT.store.readJSON = async (path, fallback) => {
+      if (!armed || path !== 'tracks/c/chat.json') return readJSON(path, fallback);
+      armed = false;
+      const before = await readJSON(path, fallback);
+      reply(`${code('// DURING_OPEN')}\n\n<act:complete id="c-05"/>`);
+      await wait(300);
+      return before;
+    };
+  });
+  await until(() => ACT.app.currentLessonId() === 'c-04');
+  ACT.store.readJSON = readJSON;
+  await wait(500);
+  check(
+    'a reply that finished as the course opened shows in the chat',
+    /DURING_OPEN/.test(last().textContent),
+    last().innerText,
+  );
+  ACT.chat.note('Saving the chat again');
+  await ACT.app.flush();
+  check('and the next chat save keeps it', /DURING_OPEN/.test(await chatOnDisk()), 'gone from chat.json');
+  check(
+    'its "lesson finished" mark is kept',
+    !!ACT.app.trackState().done['c-05'] && !!(await readJSON('tracks/c/state.json', {})).done?.['c-05'],
+    JSON.stringify(ACT.app.trackState().done),
+  );
+
+  // 10. A tutor lesson switch that doesn't happen (no such lesson) leaves the open lesson's code alone:
+  //     the code after it waits as a suggestion (LB05).
+  const c4now = editorCode();
+  ACT.chat.send('Next lesson please');
+  await wait(200);
+  reply('On we go! <act:lesson id="c-99"/>\n\n```c file=main.c apply=auto\n// LESSON_99_STARTER\n```');
+  await wait(500);
+  await idle();
+  await wait(300);
+  check(
+    "a lesson switch that didn't happen leaves the open lesson alone",
+    editorCode() === c4now && !/LESSON_99/.test(await disk('c-04')),
+    editorCode(),
+  );
+  check('its code waits as a suggestion', !!last().querySelector('[data-do="apply"]'), last().innerText);
+
+  // 11. The tutor's Main.c is the lesson's main.c, never a second file saved over it (LB06).
+  ACT.chat.send('Case test');
+  await wait(200);
+  reply('Here:\n\n```c file=Main.c\n// CASE_TEST\n```');
+  await wait(500);
+  await idle();
+  await wait(300);
+  check(
+    "Main.c doesn't open as a second file or replace main.c by itself",
+    !ACT.editor.files.includes('Main.c') && !/CASE_TEST/.test(editorCode()),
+    `${ACT.editor.files.join(', ')}: ${editorCode()}`,
+  );
+  last().querySelector('[data-do="apply"]')?.click();
+  await wait(300);
+  await ACT.app.flush();
+  check(
+    'Apply puts it into main.c',
+    /CASE_TEST/.test(editorCode()) && /CASE_TEST/.test(await disk('c-04')) && !ACT.editor.files.includes('Main.c'),
+    `${ACT.editor.files.join(', ')}: ${editorCode()}`,
+  );
+  ACT.app.newFile();
+  await until(() => document.querySelector('.ui-dialog .ui-input'), 3000);
+  document.querySelector('.ui-dialog .ui-input').value = 'MAIN.C';
+  document.querySelector('.ui-dialog [data-v="ok"]').click();
+  await until(() => /already exists/.test(document.querySelector('.ui-dialog')?.innerText || ''), 3000);
+  const dlg = document.querySelector('.ui-dialog')?.innerText || '';
+  check('New File refuses MAIN.C', /main\.c already exists/.test(dlg), dlg || 'no dialog');
+  document.querySelector('.ui-dialog [data-v="ok"]')?.click();
   log('DONE');
 })();
