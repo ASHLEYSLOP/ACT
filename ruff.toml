@@ -1,0 +1,9 @@
+# The Python tools in tools/ (sprite slicer, icon maker).
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# Baseline: these rules had violations when linting started (December 2026). Fix one rule at a time,
+# then delete it here.
+ignore = ["E401", "E501", "E702", "E731", "I001", "B905"]

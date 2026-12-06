@@ -1,0 +1,49 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  // The app's JavaScript and CSS, and the self-test scripts. Not web/vendor (Monaco, marked).
+  "files": {
+    "includes": ["web/js/**/*.js", "web/css/**/*.css", "tools/**/*.js"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "trailingCommas": "all",
+      "semicolons": "always"
+    }
+  },
+  "linter": {
+    "rules": {
+      "recommended": true,
+      // Baseline: these rules had violations when linting started (December 2026), so they warn
+      // instead of failing the check. Fix one rule at a time, then delete its line here.
+      "style": {
+        "useTemplate": "warn",
+        "noDescendingSpecificity": "warn"
+      },
+      "complexity": {
+        "useOptionalChain": "warn",
+        "useArrowFunction": "warn",
+        "noUselessEscapeInRegex": "warn",
+        "noImportantStyles": "warn"
+      },
+      "suspicious": {
+        "useIterableCallbackReturn": "warn",
+        "noAssignInExpressions": "warn",
+        "noGlobalIsNan": "warn",
+        "noControlCharactersInRegex": "warn"
+      },
+      "performance": {
+        "useDomNodeTextContent": "warn"
+      },
+      "correctness": {
+        "noUnusedVariables": "warn",
+        "noUnusedFunctionParameters": "warn"
+      }
+    }
+  }
+}
