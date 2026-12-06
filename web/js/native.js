@@ -62,6 +62,13 @@
     );
   }
 
+  // Your avatar is stored in settings.json as a picture written into the text ("data:image/png;base64,…").
+  // Anything else there (a hand-edited or damaged file) is not used, so it can't put markup or a web
+  // address into the page.
+  function imageData(s) {
+    return typeof s === 'string' && /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/.test(s) ? s : null;
+  }
+
   // Events from the app arrive as one "act" event with a kind.
   if (tauri()) tauri().event.listen('act', (e) => receive(e.payload));
 
@@ -82,5 +89,5 @@
 
   ACT.native = { call, on, receive };
   ACT.store = store;
-  ACT.util = { uuid, escapeHTML };
+  ACT.util = { uuid, escapeHTML, imageData };
 })((window.ACT = window.ACT || {}));

@@ -362,7 +362,8 @@
   // (the character's face, or T for the plain tutor).
   function userAvatar() {
     const u = ACT.app.settings().user || {};
-    if (u.avatar) return `<div class="avatar user-av"><img src="${u.avatar}" alt=""></div>`;
+    const pic = ACT.util.imageData(u.avatar);
+    if (pic) return `<div class="avatar user-av"><img src="${esc(pic)}" alt=""></div>`;
     return `<div class="avatar user-av">${esc(((u.name || '').trim()[0] || 'U').toUpperCase())}</div>`;
   }
   function tutorAvatar() {

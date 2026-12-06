@@ -1,0 +1,9 @@
+"data:image/png;base64,iVBORw0KGgo=" -> used
+"data:image/jpeg;base64,/9j/4AAQ" -> used
+"data:image/png;base64,AAAA\" onerror=\"alert(1)" -> ignored
+"data:image/svg+xml;base64,PHN2Zz4=" -> ignored
+"https://example.com/me.png" -> ignored
+"javascript:alert(1)" -> ignored
+"" -> ignored
+null -> ignored
+42 -> ignored

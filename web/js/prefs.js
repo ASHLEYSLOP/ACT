@@ -70,7 +70,8 @@
 
   function avatarHTML() {
     const u = draft.user;
-    if (u.avatar) return `<img src="${u.avatar}" alt="">`;
+    const pic = ACT.util.imageData(u.avatar);
+    if (pic) return `<img src="${esc(pic)}" alt="">`;
     return esc(((u.name || '').trim()[0] || 'U').toUpperCase());
   }
 

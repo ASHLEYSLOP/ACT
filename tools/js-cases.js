@@ -70,4 +70,19 @@ cases['parse-streaming'] = JSON.stringify(
   1,
 );
 
+// Only a picture written into the text is used as your avatar (settings.json can be edited by hand).
+cases['avatar-picture-check'] = [
+  'data:image/png;base64,iVBORw0KGgo=',
+  'data:image/jpeg;base64,/9j/4AAQ',
+  'data:image/png;base64,AAAA" onerror="alert(1)',
+  'data:image/svg+xml;base64,PHN2Zz4=',
+  'https://example.com/me.png',
+  'javascript:alert(1)',
+  '',
+  null,
+  42,
+]
+  .map((s) => `${JSON.stringify(s)} -> ${ACT.util.imageData(s) ? 'used' : 'ignored'}`)
+  .join('\n');
+
 for (const [name, out] of Object.entries(cases)) print(`@@@ case ${name}\n${out}`);
