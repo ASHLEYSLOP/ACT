@@ -50,6 +50,9 @@
   // The open lesson's files that aren't text ACT can open (audit ACT-B04). They're never written, and
   // nothing (a new file, the tutor's code) may take their names (review R1).
   let unopened = new Set();
+  // The open lesson's folder (or a folder in it) couldn't be read: ACT can't tell which files it holds, so it
+  // writes none there (audit ACT-F09).
+  let unreadable = false;
   let failedSaves = []; // the lesson's files the last save couldn't write, and why
   // Saves that failed, by what they save (the lesson's files, progress, the chat, settings), shown in the
   // status bar until that thing saves again (audit ACT-B06, ACT-F09).
@@ -144,8 +147,12 @@
     $('#run-btn').addEventListener('click', () => run('run'));
     $('#stop-btn').addEventListener('click', stop);
     $('#rail-toggle').addEventListener('click', toggleRail);
-    $('#status-problems').addEventListener('click', () => ACT.output.show('problems'));
-    $('#status-model').addEventListener('click', () => $('#chat .model-sel').focus());
+    const showProblems = () => ACT.output.show('problems');
+    const pickModel = () => $('#chat .model-sel').focus();
+    $('#status-problems').addEventListener('click', showProblems);
+    $('#status-model').addEventListener('click', pickModel);
+    ACT.util.pressable($('#status-problems'), 'button', showProblems);
+    ACT.util.pressable($('#status-model'), 'button', pickModel);
 
     ACT.native.on('menu', (ev) => menu(ev.action));
     setupSplitters();
@@ -468,7 +475,7 @@
       // A folder that can't be read isn't an empty lesson: nothing opens, and no new main file is saved
       // over the one it may hold (audit ACT-F09).
       ACT.chat.note(`Couldn't open this lesson's folder (${e.message})`);
-      return { files: [], skipped: [TRACKS[trackId].file] };
+      return { files: [], skipped: [TRACKS[trackId].file], unreadable: true };
     }
     const files = [];
     const skipped = [];
@@ -492,7 +499,7 @@
     const token = ++switchSeq;
     if (lessonId && !(await saveBeforeLeaving())) return;
     if (token !== switchSeq) return;
-    const { files, skipped } = await loadLessonFiles(id);
+    const { files, skipped, unreadable: cantRead } = await loadLessonFiles(id);
     if (token !== switchSeq) return;
     // From here on nothing waits until the editor holds the new lesson, so a save always writes a
     // lesson's own files into its own folder.
@@ -502,6 +509,7 @@
     state.current = id;
     if (!greeting) state.started[id] = true;
     unopened = new Set(skipped);
+    unreadable = !!cantRead;
     // A lesson with no files gets an empty main file, unless the folder has one ACT can't open.
     const main = TRACKS[trackId].file;
     ACT.editor.load(files, state.openFile[id], TRACKS[trackId].lang, main, !unopened.has(main));
@@ -617,7 +625,7 @@
   // Saves the open lesson's changed files. Returns whether everything was saved.
   async function saveNow() {
     clearTimeout(saveTimer);
-    if (!trackId || !lessonId) return true;
+    if (!trackId || !lessonId || unreadable) return true;
     const dir = `tracks/${trackId}/lessons/${lessonId}`;
     // This lesson's record of what's on disk: a write that finishes after you've switched lessons
     // updates this one, not the next lesson's.
@@ -769,6 +777,7 @@
   function fileProblem(name, lesson) {
     if (!validName(name)) return "ACT can't use that file name";
     if (lesson && lesson !== lessonId) return null;
+    if (unreadable) return "this lesson's folder couldn't be read";
     if (unopened.has(lessonFile(name))) return "it's in the lesson's folder but isn't text ACT can open";
     if (folderClash(name)) return 'a file and a folder in the lesson would have the same name';
     return null;
@@ -801,6 +810,10 @@
       await ACT.ui.alert(
         'Use letters, numbers, dots, dashes and underscores, with a / after each folder (like res/sprites.res, up to three folders deep).',
       );
+      return;
+    }
+    if (unreadable) {
+      await ACT.ui.alert("This lesson's folder couldn't be read, so ACT can't add files to it.");
       return;
     }
     const existing = lessonFile(name);

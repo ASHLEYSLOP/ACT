@@ -235,6 +235,16 @@
     !Object.keys(ACT.editor.getFiles()).length && !writes.some((p) => p.includes('/nes-03')),
     `files: ${Object.keys(ACT.editor.getFiles())}; writes: ${writes.join(', ')}`,
   );
+  check(
+    "no tabs are left from the last lesson (their × would delete this lesson's files)",
+    !document.querySelectorAll('#tabs .tab').length,
+    document.getElementById('tabs').innerText,
+  );
+  check(
+    "and no file can be put there, since ACT can't tell what the folder holds",
+    /couldn't be read/.test(ACT.app.fileProblem('player.h') || ''),
+    ACT.app.fileProblem('player.h'),
+  );
 
   // 8. A chat save that fails shows in the status bar like a lesson's, until the chat saves (ACT-F09).
   const realWriteJSON = ACT.store.writeJSON;

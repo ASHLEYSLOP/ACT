@@ -206,8 +206,10 @@ fn build(
         "-fno-color-diagnostics",
         "-fsanitize=undefined",
         "-fno-omit-frame-pointer",
-        // #include "inc/player.h" works from a file in any of the lesson's folders.
-        "-I.",
+        // #include "inc/player.h" works from a file in any of the lesson's folders. Only for quoted
+        // includes: with -I, a lesson's math.h would replace the system's <math.h>.
+        "-iquote",
+        ".",
         "-o",
     ] {
         args.push(a.into());

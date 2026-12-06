@@ -36,8 +36,8 @@ beside the code editor. Vibe-coded by Ashley Rojas with Claude.
 **Preferences** (⌘,) has colors (ACT's VS Code look or AIM's themes, each following light or dark mode),
 the app icon, your name and avatar, editor and terminal options, sound, and the character's text speed.
 
-Everything works from the keyboard as well as the mouse, and VoiceOver reads the tabs, lessons and
-buttons. With Reduce Motion on (System Settings › Accessibility › Display), the backgrounds stop scrolling
+The workspace works from the keyboard: Tab reaches the file tabs, lessons, Problems rows, menus and the
+chat's buttons, Return or Space presses them, and VoiceOver reads them. With Reduce Motion on (System Settings › Accessibility › Display), the backgrounds stop scrolling
 and nothing shakes or flashes.
 
 ## Building

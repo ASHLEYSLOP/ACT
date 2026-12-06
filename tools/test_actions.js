@@ -62,10 +62,13 @@
   apply?.click();
   await wait(300);
   check('Apply puts the code in', file().includes('return 2;'), file());
-  last().querySelector('[data-do="run"]')?.click();
+  // Return on the chip, as from the keyboard (ACT-F12).
+  last()
+    .querySelector('[data-do="run"]')
+    ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await until(() => runs === 2, 5000);
   await wait(300);
-  check('Run it runs the code', runs === 2, `${runs} runs`);
+  check('Return on Run it runs the code', runs === 2, `${runs} runs`);
   check('the chip then says it ran', /Ran your code/.test(last().innerText), last().innerText);
 
   // 4. Code for a file in a folder makes that file, in its folder. A name that would leave the lesson is

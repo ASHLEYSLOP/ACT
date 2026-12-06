@@ -7,7 +7,8 @@
 // (LB06). A reply picked up again shows what it had written (LB13); saving everything waits for
 // background replies (LB12); the tutor's run and detours belong to the reply's lesson (LB08, LB09); and
 // what waits for the tutor isn't stuck behind a failed request, nor can Retry let a second send in (LB11).
-// Return answers only the newest of two dialogs, and menu shortcuts wait while one is open (ACT-F08).
+// Return answers only the newest of two dialogs, and the button that has the focus; menu shortcuts wait
+// while one is open; Tab stays inside Preferences, and nothing behind it answers Return (ACT-F08).
 (async () => {
   const { log, wait, until, check } = window.ACT_TEST;
 
@@ -444,5 +445,45 @@
   key('Escape');
   await wait(50);
   check('Escape then answers the first one', answers.join() === 'second true,first false', answers.join());
+
+  // 18. Tab to Cancel, then Return, cancels, even when OK is the default. Tab stays inside Preferences, and
+  //     Return on a lesson behind it does nothing (ACT-F08, F12).
+  const tab = (shiftKey) =>
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true }));
+  let deleted = null;
+  ACT.ui.confirm('DELETE_IT', { ok: 'Delete', danger: true }).then((v) => {
+    deleted = v;
+  });
+  await wait(50);
+  tab(false);
+  check(
+    'Tab moves from Delete to Cancel',
+    document.activeElement?.dataset.v === 'cancel',
+    document.activeElement?.outerHTML,
+  );
+  key('Enter');
+  await wait(50);
+  check('and Return then cancels', deleted === false, String(deleted));
+  ACT.prefs.show();
+  await until(() => !document.getElementById('prefs').hidden, 3000, 'Preferences');
+  await wait(100);
+  for (let i = 0; i < 40; i++) tab(true);
+  check(
+    'Shift+Tab stays inside Preferences',
+    document.getElementById('prefs').contains(document.activeElement),
+    document.activeElement?.outerHTML?.slice(0, 120),
+  );
+  const here = ACT.app.currentLessonId();
+  document
+    .querySelector(`.ltab:not([data-id="${here}"])`)
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await wait(300);
+  check(
+    'Return on a lesson behind Preferences does nothing',
+    ACT.app.currentLessonId() === here,
+    ACT.app.currentLessonId(),
+  );
+  key('Escape');
+  await until(() => document.getElementById('prefs').hidden, 3000, 'Preferences closing');
   log('DONE');
 })();

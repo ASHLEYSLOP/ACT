@@ -307,6 +307,14 @@
       const btn = e.target.closest('[data-do]');
       if (btn) handleButton(btn);
     });
+    // The chips that aren't <button>s (Run it, a lesson, a highlight, Show all) answer Return and Space too
+    // (audit ACT-F12).
+    listEl.addEventListener('keydown', (e) => {
+      if ((e.key !== 'Enter' && e.key !== ' ') || e.target.tagName === 'BUTTON' || !e.target.matches('[data-do]'))
+        return;
+      e.preventDefault();
+      handleButton(e.target);
+    });
 
     ACT.native.on('tutor.delta', (ev) => {
       if (background.has(ev.id)) background.get(ev.id).msg.text = ev.text;
@@ -596,18 +604,18 @@
           <div class="cc-head"><span class="cc-file">${esc(a.file)}</span><span class="cc-where">${where}</span><span class="chat-spacer"></span>${state}
           <button class="cc-copy" data-do="copy" data-mid="${msg.id}" data-idx="${idx}">⧉</button></div>
           <pre class="cc-code"><code data-lang="${esc(a.lang || '')}">${esc(String(a.text).replace(/\n$/, ''))}</code></pre>
-          ${lines > 14 ? `<div class="cc-more" data-do="expand">Show all ${lines} lines</div>` : ''}
+          ${lines > 14 ? `<div class="cc-more" data-do="expand" role="button" tabindex="0">Show all ${lines} lines</div>` : ''}
         </div>`;
       }
       case 'highlight': {
         if (a.clear) return `<i class="act-ev" data-act="${idx}"></i>`;
         const ln = String(a.lines || '').trim();
         const what = /^\d+$/.test(ln) ? `line ${ln}` : `lines ${ln.replace('-', '–')}`;
-        return `<span class="chip hl-${esc(a.color || 'yellow')}" data-act="${idx}" data-do="rehighlight" data-mid="${msg.id}" data-idx="${idx}">◧ ${a.file ? esc(a.file) + ' ' : 'Highlighted '}${esc(what)}${a.note ? ': ' + esc(a.note) : ''}</span>`;
+        return `<span class="chip hl-${esc(a.color || 'yellow')}" role="button" tabindex="0" data-act="${idx}" data-do="rehighlight" data-mid="${msg.id}" data-idx="${idx}">◧ ${a.file ? esc(a.file) + ' ' : 'Highlighted '}${esc(what)}${a.note ? ': ' + esc(a.note) : ''}</span>`;
       }
       case 'run':
         if (st.held)
-          return `<span class="chip" data-act="${idx}" data-do="run" data-mid="${msg.id}" data-idx="${idx}" title="The tutor looked something up on the web for this reply, so its code waits for you">▶ Run it</span>`;
+          return `<span class="chip" role="button" tabindex="0" data-act="${idx}" data-do="run" data-mid="${msg.id}" data-idx="${idx}" title="The tutor looked something up on the web for this reply, so its code waits for you">▶ Run it</span>`;
         if (st.away)
           return `<span class="chip away" data-act="${idx}" title="You had left the lesson this was for, so it didn't run">▶ Not run</span>`;
         if (st.notRun === 'unavailable')
@@ -617,7 +625,7 @@
         return `<span class="chip" data-act="${idx}">▶ Ran your code</span>`;
       case 'lesson':
         if (st.error) return failed(`Couldn't open ${esc(lessonTitle(a.id))}`);
-        return `<span class="chip" data-act="${idx}" data-do="lesson" data-id="${esc(a.id || '')}">→ ${esc(lessonTitle(a.id))}</span>`;
+        return `<span class="chip" role="button" tabindex="0" data-act="${idx}" data-do="lesson" data-id="${esc(a.id || '')}">→ ${esc(lessonTitle(a.id))}</span>`;
       case 'complete':
         if (st.error) return failed(`Couldn't mark ${esc(lessonTitle(a.id))} finished`);
         return `<span class="chip ok" data-act="${idx}">✓ Finished ${esc(lessonTitle(a.id))}</span>`;

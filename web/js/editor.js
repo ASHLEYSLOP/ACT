@@ -101,7 +101,13 @@
     flashIds = {};
     for (const f of files) addModel(f.name, f.text);
     if (!order.length && primaryName && makePrimary !== false) addModel(primaryName, '');
-    setActive(activeName && models[activeName] ? activeName : order[0]);
+    if (order.length) setActive(activeName && models[activeName] ? activeName : order[0]);
+    else {
+      // Nothing to open (a lesson whose folder couldn't be read): no tabs, not the last lesson's, whose ×
+      // would delete a file of that name from this lesson.
+      active = null;
+      renderTabs();
+    }
   }
 
   function addModel(name, text) {

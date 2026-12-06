@@ -120,6 +120,8 @@
     el.addEventListener('keydown', (e) => {
       if (e.target !== el || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();
+      // Nothing behind a dialog, Preferences or About answers the keyboard (ACT-F08).
+      if (ACT.ui.modalOpen() && !el.closest('.ui-dialog, #prefs, #about')) return;
       press();
     });
   }

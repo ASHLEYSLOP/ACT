@@ -10,8 +10,9 @@ code, starting Claude Code, menus and the window.
 loader, the two files `build.sh` generates (`roadmaps.js`, `characters-data.js`), then `native`, `ui`,
 `sound`, `themes`, `appicon`, `characters`, `languages`, `editor`, `scene`, `typewriter`, `output`, `prompts`,
 `chat`, `select`, `home`, `prefs`, `about` and `app`. Each file adds one object to `window.ACT` and keeps its
-state inside itself. Files call each other only once the app is running, so the order matters only for
-`ACT.util` (in `native.js`), which the others use as they load.
+state inside itself. Files mostly call each other once the app is running, but the order matters in three
+places: the others use `ACT.util` (`native.js`) as they load, `typewriter.js` reads `ACT.scene.BLIP_GAP`
+as it loads, and `ui.js` comes before the rest so its keyboard listener runs first.
 
 | File | What it does |
 |---|---|
@@ -93,14 +94,16 @@ Each of these was broken once and is now held by the code and checked by a test.
   only files that changed are saved, and a damaged settings, progress or chat file is kept as
   `<name>.bad-<date>` before it's replaced.
 - **A failure says so.** A save that fails shows in the status bar until it works; an action that fails
-  shows a warning chip; a lesson folder that can't be read is reported, not taken for an empty one.
+  shows a warning chip; a lesson folder that can't be read is reported, not taken for an empty one, and
+  nothing is written into it.
 - **`lessonId` names the lesson whose files the editor holds**, so a save always writes a lesson's files
   into its own folder, however fast you switch.
 - **A reply acts on the course and lesson it was asked in.** Its code goes into that lesson, even if you
   have moved on, and a reply that arrives after you leave the course is saved there.
 - **One tutor request at a time.** `chat.js` claims the tutor before it waits for anything.
 - **A running program belongs to the open lesson.** Leaving the lesson or course stops it.
-- **Only the newest dialog answers the keyboard**, and menu shortcuts wait until it's closed.
+- **Only the newest dialog answers the keyboard**, Return answers the button that has the focus, Tab stays
+  inside a dialog, Preferences or About, and menu shortcuts and what's behind wait until it's closed.
 - **Nothing from a reply or a file runs as code.** Every value put into HTML goes through
   `ACT.util.escapeHTML`; the tutor's Markdown goes through marked and then DOMPurify; the page's
   content security policy blocks scripts and pictures from anywhere else.

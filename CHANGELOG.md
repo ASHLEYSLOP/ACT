@@ -31,9 +31,11 @@ The cleanup after the December 2026 audit and review: safety, your work, and rea
 - Claude Code is found the way your Terminal finds it.
 
 **The workspace**
-- File tabs, lessons, Problems rows and menus work from the keyboard, VoiceOver reads them, and Reduce Motion
-  stops the moving backgrounds, shakes and flashes. Text on the accent color is readable in every theme.
-- Only the newest dialog answers Return and Escape, and menu shortcuts wait until it's closed.
+- File tabs, lessons, Problems rows, menus and the chat's buttons work from the keyboard, VoiceOver reads
+  them, and Reduce Motion stops the moving backgrounds, shakes and flashes. Text on the accent color is
+  readable in every theme.
+- Only the newest dialog answers Return and Escape, Return answers the button that has the focus, Tab stays
+  inside dialogs and Preferences, and menu shortcuts wait until they're closed.
 - The editor suggests words from the file and outlines invisible characters pasted from the web. A Problems
   row for a system header no longer moves the cursor, and a new lesson opens at its top.
 - The run chip says what happened, a failed lesson action shows a warning, and the model picker keeps its

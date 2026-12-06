@@ -8,26 +8,40 @@
   // runs first, and the keys it answers go no further: not to Preferences, About or the screen behind.
   const stack = [];
   let next = 0;
+  const FOCUSABLE = 'input, select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])';
   document.addEventListener(
     'keydown',
     (e) => {
       const top = stack[stack.length - 1];
-      if (!top) return;
-      if (e.key === 'Escape' || e.key === 'Enter') {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        top.answer(e.key === 'Enter' ? !top.safe : false);
-      } else if (e.key === 'Tab') {
-        // Tab goes round the dialog's own controls, not to the page behind it.
-        const stops = [...top.root.querySelectorAll('input, button')];
+      const panel = top ? top.root : openPanel();
+      if (!panel) return;
+      if (e.key === 'Tab') {
+        // Tab goes round the dialog's (or Preferences' or About's) own controls, not to the page behind.
+        const stops = [...panel.querySelectorAll(FOCUSABLE)].filter((el) => !el.disabled && el.offsetParent);
+        if (!stops.length) return;
         const at = stops.indexOf(document.activeElement);
+        const to =
+          at < 0 ? (e.shiftKey ? stops.length - 1 : 0) : (at + (e.shiftKey ? stops.length - 1 : 1)) % stops.length;
         e.preventDefault();
         e.stopImmediatePropagation();
-        stops[(at + (e.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
+        stops[to].focus();
+      } else if (top && (e.key === 'Escape' || e.key === 'Enter')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        // Return answers the button that has the focus (Tab to Cancel, then Return, cancels); from the text
+        // field it's OK, or Cancel for a dangerous OK.
+        const btn = document.activeElement?.closest?.('[data-v]');
+        const yes = btn && top.root.contains(btn) ? btn.dataset.v === 'ok' : !top.safe;
+        top.answer(e.key === 'Enter' ? yes : false);
       }
     },
     true,
   );
+
+  // Preferences or About, when one is open.
+  function openPanel() {
+    return ['prefs', 'about'].map((id) => document.getElementById(id)).find((el) => el && !el.hidden) || null;
+  }
 
   // safe: Return picks Cancel, not OK, and Cancel has the focus (for a dangerous OK, like leaving without
   // saving).
@@ -65,7 +79,7 @@
 
   // Whether a dialog, Preferences or About is open. The menu's commands wait until it's closed (ACT-F08).
   function modalOpen() {
-    return stack.length > 0 || !document.getElementById('prefs').hidden || !document.getElementById('about').hidden;
+    return stack.length > 0 || openPanel() !== null;
   }
 
   ACT.ui = {

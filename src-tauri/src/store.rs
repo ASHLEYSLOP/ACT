@@ -214,13 +214,31 @@ fn add_files(entries: fs::ReadDir, prefix: &str, names: &mut Vec<String>) -> Res
     Ok(())
 }
 
-/// Moves a file to the Trash (the Recycle Bin on Windows).
+/// Moves a file to the Trash (the Recycle Bin on Windows). Folders inside a lesson that this leaves empty
+/// go too (`src/`, after its last file), so a file can have that name later; the lesson's own folder stays.
 pub fn remove(path: &str) -> Result<(), String> {
     let u = resolve(path)?;
     if u.exists() {
         trash::delete(&u).map_err(|e| e.to_string())?;
     }
+    // tracks/<course>/lessons/<lesson>/<folders…>/<file>
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    if parts.len() > 5 && parts[0] == "tracks" && parts[2] == "lessons" {
+        remove_empty_folders(&u, parts.len() - 5);
+    }
     Ok(())
+}
+
+/// Removes the file's folder if it's empty, then that folder's folder, and so on, `levels` folders up at
+/// most. A folder that isn't empty (or is already gone) stops it.
+fn remove_empty_folders(file: &Path, levels: usize) {
+    let mut dir = file.parent();
+    for _ in 0..levels {
+        match dir {
+            Some(d) if fs::remove_dir(d).is_ok() => dir = d.parent(),
+            _ => break,
+        }
+    }
 }
 
 pub fn reveal(path: &str) {
@@ -363,6 +381,25 @@ mod tests {
                 "{listed:?}"
             );
         }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn folders_left_empty_by_a_delete_go_but_no_further() {
+        let dir = std::env::temp_dir().join(format!("act-store-rmdir-{}", std::process::id()));
+        let deep = dir.join("lesson/src/game/player.c");
+        let other = dir.join("lesson/src/main.c");
+        fs::create_dir_all(deep.parent().unwrap()).unwrap();
+        fs::write(&other, "").unwrap();
+        // player.c was deleted: game/ is empty and goes; src/ still holds main.c and stays.
+        remove_empty_folders(&deep, 2);
+        assert!(!dir.join("lesson/src/game").exists());
+        assert!(dir.join("lesson/src").exists());
+        // main.c was deleted: src/ goes, and the lesson folder (beyond `levels`) stays.
+        fs::remove_file(&other).unwrap();
+        remove_empty_folders(&other, 1);
+        assert!(!dir.join("lesson/src").exists());
+        assert!(dir.join("lesson").exists());
         fs::remove_dir_all(&dir).unwrap();
     }
 

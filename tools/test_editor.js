@@ -2,7 +2,8 @@
 // suggestions from the file and outlines invisible characters (audit ACT-F17). A Problems row for a system
 // header goes nowhere (ACT-F13). A new lesson opens at its top, not where the last one's main.c was
 // (ACT-F15). File tabs, lessons and Problems rows work from the keyboard and have roles for VoiceOver
-// (ACT-F12). A lesson with files in folders builds and runs, and a problem's row opens its file (ACT-F02).
+// (ACT-F12). A lesson with files in folders builds and runs, a lesson's math.h doesn't replace the system's,
+// a problem's row opens its file, and a folder left empty by a delete goes (ACT-F02).
 (async () => {
   const { log, wait, until, check } = window.ACT_TEST;
   ACT.native.call = ((real) => (cmd, args) => {
@@ -97,12 +98,14 @@
   //    it. A warning in src/helper.c is that file's, and its row opens it.
   const term = () => document.querySelector('.term-out').innerText;
   ACT.editor.createFile('inc/helper.h', 'int helper(void);\n');
+  // A lesson file named like a system header doesn't replace it (quoted includes only).
+  ACT.editor.createFile('math.h', '#error "the lesson\'s math.h was used for <math.h>"\n');
   ACT.editor.createFile(
     'src/helper.c',
     '#include "inc/helper.h"\n\nint helper(void) {\n    int unused;\n    return 42;\n}\n',
   );
   model('main.c').setValue(
-    '#include <stdio.h>\n#include "inc/helper.h"\n\nint main(void) {\n    printf("%d\\n", helper());\n    return 0;\n}\n',
+    '#include <math.h>\n#include <stdio.h>\n#include "inc/helper.h"\n\nint main(void) {\n    printf("%d\\n", helper());\n    return 0;\n}\n',
   );
   ACT.app.run('run');
   await until(() => /\b42\b/.test(term()), 30000, 'the program prints 42');
@@ -116,5 +119,18 @@
     `${ACT.editor.active} line ${editor().getPosition().lineNumber}`,
   );
   await until(() => !ACT.output.running, 15000);
+
+  // 6. Deleting the last file in a folder takes the empty folder away, so a file can have its name.
+  const deleting = ACT.app.deleteFile('src/helper.c');
+  await until(() => document.querySelector('.ui-dialog [data-v="ok"]'), 3000, 'the delete question');
+  document.querySelector('.ui-dialog [data-v="ok"]').click();
+  await deleting;
+  const dir = `tracks/c/lessons/${ACT.app.currentLessonId()}`;
+  const wrote = await ACT.store.write(`${dir}/src`, 'x').then(
+    () => true,
+    (e) => e.message,
+  );
+  check('a folder left empty by a delete goes', wrote === true, wrote);
+  await ACT.store.remove(`${dir}/src`);
   log('DONE');
 })();
