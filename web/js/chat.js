@@ -445,6 +445,17 @@
     if (busy) setStatus('thinking');
   }
 
+  // Draws a message again (after Apply or Run it). One that's still being typed carries on typing in the
+  // new bubble: it used to go on, sounds and all, in the old one, no longer on screen (audit ACT-F14).
+  function redraw(msg) {
+    const el = listEl.querySelector(`[data-mid="${msg.id}"]`);
+    if (!el) return;
+    const fresh = renderMessage(msg);
+    el.replaceWith(fresh);
+    if (tw && !tw.done && tw.msgId === msg.id) tw.rebind(fresh.querySelector('.bubble'));
+    colorize(fresh);
+  }
+
   function renderAll() {
     listEl.innerHTML = '';
     if (!messages.length)
@@ -1095,17 +1106,11 @@
       const applied = ACT.app.applyCode(action);
       msg.actions = msg.actions || [];
       if (applied) msg.actions[idx] = Object.assign({}, msg.actions[idx], { applied: true });
-      const el = listEl.querySelector(`[data-mid="${msg.id}"]`);
-      const fresh = renderMessage(msg);
-      if (el) el.replaceWith(fresh);
-      colorize(fresh);
+      redraw(msg);
       if (applied) save();
     } else if (what === 'run' && msg) {
       msg.actions[idx] = {};
-      const el = listEl.querySelector(`[data-mid="${msg.id}"]`);
-      const fresh = renderMessage(msg);
-      el.replaceWith(fresh);
-      colorize(fresh);
+      redraw(msg);
       save();
       ACT.app.run('run');
     } else if (what === 'copy' && action) {

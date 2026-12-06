@@ -92,6 +92,9 @@
     primary = primaryName;
     editor.setModel(null);
     Object.values(models).forEach((m) => m.dispose());
+    // Every lesson has a main.c: a new lesson opens at its top, not where the last one's main.c was
+    // scrolled to (audit ACT-F15).
+    for (const name of Object.keys(viewStates)) delete viewStates[name];
     models = {};
     order = [];
     highlightIds = {};
@@ -373,11 +376,15 @@
     }
   }
 
+  // A Problems row. A row for a file that isn't one of the lesson's (a system header like stdio.h) goes
+  // nowhere: it used to move the cursor in the open file (audit ACT-F13). Returns whether it went.
   function revealLine(file, line, column) {
-    if (file && models[file] && file !== active) setActive(file);
+    if (file && !models[file]) return false;
+    if (file && file !== active) setActive(file);
     editor.revealLineInCenter(line);
     editor.setPosition({ lineNumber: line, column: column || 1 });
     editor.focus();
+    return true;
   }
 
   function setTheme(t) {

@@ -67,27 +67,38 @@
     applyTheme();
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme());
 
+    // Monaco starts its own editor worker (vendor/monaco/vs/base/worker/workerMain.js) by itself. The word
+    // suggestions editor.js asks for and the outlines on invisible characters pasted from the web (like
+    // non-breaking spaces) need it: a stand-in worker that answered nothing used to turn both off (audit
+    // ACT-F17).
     window.require.config({ paths: { vs: 'vendor/monaco/vs' } });
-    window.MonacoEnvironment = {
-      getWorkerUrl: () => 'data:text/javascript;charset=utf-8,' + encodeURIComponent('self.onmessage=function(){}'),
-    };
-    window.require(['vs/editor/editor.main'], (m) => {
-      monaco = m;
-      ACT.languages.register(monaco);
-      ACT.editor.init(monaco, $('#editor'), $('#tabs'), {
-        theme: ACT.themes.editorTheme(monaco),
-        fontSize: settings.fontSize,
-        minimap: settings.editor.minimap,
-        wordWrap: settings.editor.wordWrap,
-      });
-      ACT.output.init($('#output'));
-      ACT.output.configure({ buildSteps: settings.terminal.buildSteps });
-      ACT.chat.init(monaco, $('#chat'));
-      ACT.chat.setSettings(settings);
-      wire();
-      checkClaude();
-      showHome();
-    });
+    window.require(
+      ['vs/editor/editor.main'],
+      (m) => {
+        monaco = m;
+        ACT.languages.register(monaco);
+        ACT.editor.init(monaco, $('#editor'), $('#tabs'), {
+          theme: ACT.themes.editorTheme(monaco),
+          fontSize: settings.fontSize,
+          minimap: settings.editor.minimap,
+          wordWrap: settings.editor.wordWrap,
+        });
+        ACT.output.init($('#output'));
+        ACT.output.configure({ buildSteps: settings.terminal.buildSteps });
+        ACT.chat.init(monaco, $('#chat'));
+        ACT.chat.setSettings(settings);
+        wire();
+        checkClaude();
+        showHome();
+      },
+      (err) => {
+        // Without the editor there's no workspace: say so instead of showing a blank window (ACT-F20).
+        console.error(err);
+        ACT.ui.alert(
+          `ACT couldn't load its code editor (${err.message || err}). Building and installing ACT again should fix it.`,
+        );
+      },
+    );
   }
 
   function themeName() {

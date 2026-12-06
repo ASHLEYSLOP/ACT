@@ -201,6 +201,10 @@
       this.timer = null;
       while (this.acting) await new Promise((r) => setTimeout(r, 30));
       if (this.done) return;
+      // The action that just ended may have started the typing again: stop it, so its timer can't run
+      // alongside what follows (audit ACT-F16).
+      clearTimeout(this.timer);
+      this.timer = null;
       // While the reply is still arriving, stop at the next action (it runs once the reply is in).
       let end = this.steps.length;
       if (!this.final) {

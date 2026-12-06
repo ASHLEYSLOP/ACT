@@ -999,6 +999,9 @@ body.dragging-h #editor {
 .p-row:hover {
   background: var(--bg-hover);
 }
+.p-row.p-other {
+  cursor: default;
+}
 .p-icon {
   width: 14px;
   flex: none;

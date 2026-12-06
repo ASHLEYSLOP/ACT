@@ -202,19 +202,24 @@
       problemsEl.innerHTML = diagnostics
         .map(
           (d, i) => `
-        <div class="p-row p-${d.severity}" data-i="${i}">
+        <div class="p-row p-${d.severity}${ACT.editor.files.includes(d.file) ? '' : ' p-other'}" data-i="${i}">
           <span class="p-icon">${d.severity === 'error' ? '⊗' : d.severity === 'warning' ? '⚠' : 'ⓘ'}</span>
           <span class="p-msg">${esc(d.message)}</span>
           <span class="p-loc">${esc(d.file)} [Ln ${d.line}, Col ${d.column}]</span>
         </div>`,
         )
         .join('');
-      problemsEl.querySelectorAll('.p-row').forEach((r) =>
-        r.addEventListener('click', () => {
-          const d = diagnostics[+r.dataset.i];
-          ACT.editor.revealLine(d.file, d.line, d.column);
-        }),
-      );
+      problemsEl.querySelectorAll('.p-row').forEach((r) => {
+        const d = diagnostics[+r.dataset.i];
+        // A note about a system header (stdio.h) or another file that isn't the lesson's (ACT-F13).
+        if (r.classList.contains('p-other')) {
+          r.title = `${d.file} isn't one of this lesson's files`;
+          return;
+        }
+        const go = () => ACT.editor.revealLine(d.file, d.line, d.column);
+        r.addEventListener('click', go);
+        ACT.util.pressable(r, 'button', go);
+      });
     }
     stateListeners.forEach((fn) => fn({ errors: errs, warnings: warns }));
   }
