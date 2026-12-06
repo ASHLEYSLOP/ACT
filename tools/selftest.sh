@@ -17,8 +17,16 @@ mkdir "$WORK/data"
 if [ -n "${SEED:-}" ]; then cp -R "$SEED"/. "$WORK/data"/; fi
 ACT_DATA_DIR="$WORK/data" ACT_SELFTEST="$WORK/test.js" "$APP" > "$WORK/log" 2>&1 &
 PID=$!
+# A test that logs "TEST QUIT" gets a quit request like the Dock's (an Apple Event), sent to this test's
+# ACT only, never to another copy that's open.
+quits=0
 for _ in $(seq 1 "${2:-60}"); do
   sleep 1
+  asked=$(grep -c "\[page\] TEST QUIT" "$WORK/log" || true)
+  while [ "$quits" -lt "$asked" ]; do
+    osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSRunningApplication.runningApplicationWithProcessIdentifier($PID).terminate" > /dev/null
+    quits=$((quits + 1))
+  done
   grep -q "TEST DONE" "$WORK/log" && break
 done
 kill "$PID" 2>/dev/null || true

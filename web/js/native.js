@@ -26,24 +26,39 @@
     });
   }
 
+  const damaged = new Map(); // path → the damaged text already reported this session
+  // 2026-12-05-19-51-15, in local time.
+  const stamp = (d) =>
+    [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()]
+      .map((n) => String(n).padStart(2, '0'))
+      .join('-');
   const store = {
     read: (path) => call('store.read', { path }),
     write: (path, text) => call('store.write', { path, text }),
     list: (path) => call('store.list', { path }),
     remove: (path) => call('store.remove', { path }),
     // A JSON file, or `fallback` when it doesn't exist. If it can't be read or parsed, ACT says so and
-    // starts that part fresh, keeping a copy of the damaged text as <path>.bad-<date> (audit ACT-B06).
+    // starts that part fresh, keeping a copy of the damaged text as <path>.bad-<local date and time>
+    // (audit ACT-B06). Each damaged file is reported and copied once a session, however often it's read
+    // (review R9).
     async readJSON(path, fallback) {
       let text = null;
       try {
         text = await call('store.read', { path });
         return text == null ? fallback : JSON.parse(text);
       } catch (e) {
-        const kept = text == null ? null : `${path}.bad-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`;
-        if (kept) await call('store.write', { path: kept, text }).catch(() => {});
+        if (damaged.has(path) && damaged.get(path) === text) return fallback;
+        damaged.set(path, text);
+        const kept = text == null ? null : `${path}.bad-${stamp(new Date())}`;
+        const copied =
+          kept &&
+          (await call('store.write', { path: kept, text }).then(
+            () => true,
+            () => false,
+          ));
         ACT.ui.alert(
           `ACT couldn't read ${path} (${e.message}), so it started that part fresh.` +
-            (kept ? ` The damaged file was copied to ${kept}.` : ''),
+            (copied ? ` The damaged file was copied to ${kept}.` : ''),
         );
         return fallback;
       }

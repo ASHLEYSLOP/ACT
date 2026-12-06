@@ -1,5 +1,6 @@
 // Self-test (SEED=tools/fixtures/files tools/selftest.sh tools/test_files.js): ACT never loses a file
-// it couldn't read, and says when something can't be read or saved (audit ACT-B04 and ACT-B06).
+// it couldn't read, and says when something can't be read or saved (audit ACT-B04 and ACT-B06, review R1).
+// When a save fails, it asks before you leave the lesson or quit (review R2).
 (async () => {
   const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,14 +14,13 @@
   };
   const check = (name, ok, detail) => log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : `: ${detail}`}`);
 
-  // A quiet fake tutor, and a record of every file ACT writes.
+  // A fake tutor that answers `answer`, and a record of every file ACT writes.
   const writes = [];
+  let answer = 'Hi!';
   ACT.native.call = ((real) => (cmd, args) => {
     if (cmd !== 'tutor.send') return real(cmd, args);
-    setTimeout(
-      () => ACT.native.receive({ kind: 'tutor.done', id: args.id, text: 'Hi!', model: 'claude-opus-5-5' }),
-      100,
-    );
+    const text = answer;
+    setTimeout(() => ACT.native.receive({ kind: 'tutor.done', id: args.id, text, model: 'claude-opus-5-5' }), 100);
     return Promise.resolve(true);
   })(ACT.native.call);
   const realWrite = ACT.store.write;
@@ -67,10 +67,13 @@
   await ACT.app.switchLesson('c-02');
   await ACT.app.switchLesson('c-01');
   check('unchanged files are not written', !writes.some((p) => p.includes('/c-01/')), writes.join(', '));
-  const chr = await ACT.native.call('store.read', { path: 'tracks/c/lessons/c-01/tiles.chr' }).then(
-    () => 'read as text',
-    (e) => e.message,
-  );
+  // What ACT finds reading a file straight from disk: still not UTF-8 means nothing wrote over it.
+  const raw = (path) =>
+    ACT.native.call('store.read', { path }).then(
+      () => 'read as text',
+      (e) => e.message,
+    );
+  const chr = await raw('tracks/c/lessons/c-01/tiles.chr');
   check('tiles.chr is untouched', chr === 'not UTF-8 text', chr);
   window.monaco.editor
     .getModels()
@@ -79,8 +82,51 @@
   await ACT.app.flush();
   check('a changed file is written', writes.includes('tracks/c/lessons/c-01/main.c'), writes.join(', '));
 
-  // 4. A save that fails shows in the status bar (B06).
+  // 4. A lesson whose only file, main.c, isn't UTF-8 (R1): no empty main.c takes its place, and
+  //    neither New File nor the tutor can write over it.
+  await ACT.app.switchLesson('c-03');
+  await wait(300);
+  check('the Windows-1252 main.c is not opened', !ACT.editor.files.includes('main.c'), ACT.editor.files.join(', '));
+  check(
+    'the chat says main.c was not opened',
+    /Not opened: main\.c/.test(document.querySelector('#chat').innerText),
+    '',
+  );
+  const dialogText = () => document.querySelector('.ui-dialog')?.innerText || '';
+  ACT.app.newFile();
+  await until(() => document.querySelector('.ui-dialog .ui-input'), 3000);
+  document.querySelector('.ui-dialog .ui-input').value = 'main.c';
+  document.querySelector('.ui-dialog [data-v="ok"]').click();
+  await until(() => /already in this lesson/.test(dialogText()), 3000);
+  check('New File refuses main.c', /already in this lesson/.test(dialogText()), dialogText() || 'no dialog');
+  document.querySelector('.ui-dialog [data-v="ok"]')?.click();
+  answer = 'Here:\n\n```c file=main.c apply=auto\nint main(void) { return 1; }\n```';
+  await ACT.chat.send('Fix my code');
+  await until(() => !ACT.chat.busy && !ACT.chat.typing);
+  await wait(300);
+  answer = 'Hi!';
+  const card = [...document.querySelectorAll('.msg.tutor .codecard')].pop();
+  check(
+    "the tutor's main.c is refused, and its card says why",
+    card && /isn't text ACT can open/.test(card.innerText) && !card.querySelector('[data-do="apply"]'),
+    card ? card.innerText : 'no card',
+  );
+  check('still no main.c tab', !ACT.editor.files.includes('main.c'), ACT.editor.files.join(', '));
+  await ACT.app.switchLesson('c-01');
+  await ACT.app.flush();
+  const c3 = await raw('tracks/c/lessons/c-03/main.c');
+  check('the Windows-1252 main.c is untouched', c3 === 'not UTF-8 text', c3);
+
+  // 5. A save that fails shows in the status bar (B06), and ACT asks before you leave the lesson or quit,
+  //    so the changes aren't lost (R2).
   await ACT.app.showHome();
+  await wait(500);
+  check('the damaged state.json is reported once', !document.querySelector('.ui-dialog'), dialogText());
+  check(
+    'and copied once',
+    (await ACT.store.list('tracks/cpp')).filter((n) => /^state\.json\.bad-/.test(n)).length === 1,
+    (await ACT.store.list('tracks/cpp')).join(', '),
+  );
   await open('nes');
   await ACT.app.flush();
   await wait(300);
@@ -90,5 +136,52 @@
     status && !status.hidden && /main\.s/.test(status.textContent),
     status ? `hidden=${status.hidden} "${status.textContent}"` : 'no #status-save',
   );
+  window.monaco.editor
+    .getModels()
+    .find((m) => /main\.s$/.test(m.uri.path))
+    .setValue('; NES_WORK\n');
+  let leaving = ACT.app.switchLesson('nes-02');
+  await until(() => document.querySelector('.ui-dialog'), 5000);
+  check(
+    'leaving a lesson that could not be saved asks first',
+    /Couldn't save main\.s/.test(dialogText()) && /Leave Without Saving/.test(dialogText()),
+    dialogText() || 'no dialog',
+  );
+  check(
+    'Stay Here has the focus, so Return keeps the changes',
+    document.activeElement?.dataset.v === 'cancel',
+    document.activeElement?.outerHTML,
+  );
+  document.querySelector('.ui-dialog [data-v="cancel"]')?.click();
+  await leaving;
+  check(
+    'Stay Here keeps the lesson and its changes',
+    ACT.app.currentLessonId() === 'nes-01' && /NES_WORK/.test(ACT.editor.getFiles()['main.s']),
+    `${ACT.app.currentLessonId()}: ${ACT.editor.getFiles()['main.s']}`,
+  );
+
+  // A quit like the Dock's (tools/selftest.sh sends it): ACT waits for your answer past its 2-second
+  // safety timeout (if it didn't, ACT would quit and this test wouldn't finish).
+  log('QUIT');
+  const asked = await until(() => document.querySelector('.ui-dialog'), 8000);
+  await wait(3000);
+  check(
+    'quitting with unsaved changes waits for your answer',
+    asked && /Couldn't save main\.s/.test(dialogText()),
+    asked ? 'the question went away' : 'no question',
+  );
+  document.querySelector('.ui-dialog [data-v="cancel"]')?.click();
+  await wait(500);
+  log('QUIT');
+  const again = await until(() => document.querySelector('.ui-dialog'), 8000);
+  check('after Stay Here, quitting again asks again', again, 'no question');
+  document.querySelector('.ui-dialog [data-v="cancel"]')?.click();
+  await wait(500);
+
+  leaving = ACT.app.switchLesson('nes-02');
+  await until(() => document.querySelector('.ui-dialog'), 5000);
+  document.querySelector('.ui-dialog [data-v="ok"]')?.click();
+  await leaving;
+  check('Leave Without Saving leaves', ACT.app.currentLessonId() === 'nes-02', ACT.app.currentLessonId());
   log('DONE');
 })();

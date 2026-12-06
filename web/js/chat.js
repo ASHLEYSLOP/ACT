@@ -507,8 +507,8 @@
         let state;
         if (a.writing || streaming) state = '<span class="cc-state writing">writing…</span>';
         else if (st.applied) state = `<span class="cc-state ok">✓ In the editor</span>`;
-        else if (!ACT.app.validName(a.file))
-          state = `<span class="cc-state warn" title="Lesson files are plain names in the lesson's folder. Copy the code (⧉) if you need it.">Can't open this file: lessons don't have folders</span>`;
+        else if (ACT.app.fileProblem(a.file, msg.lesson))
+          state = `<span class="cc-state warn" title="Copy the code (⧉) if you need it.">Can't open this file: ${esc(ACT.app.fileProblem(a.file, msg.lesson))}</span>`;
         else
           state = `<button class="cc-apply" data-do="apply" data-mid="${msg.id}" data-idx="${idx}">Apply to ${esc(a.file)}</button>`;
         return `<div class="codecard ${lines > 14 ? 'long' : ''}" data-act="${idx}">
@@ -849,7 +849,7 @@
       const inCourse = ACT.app.currentTrackId() === track.id;
       if (a.type === 'code') {
         const auto = a.apply ? a.apply === 'auto' : ACT.app.fileIsEmpty(a.file);
-        if (!ACT.app.validName(a.file)) rec.badName = true;
+        if (ACT.app.fileProblem(a.file, msg.lesson)) rec.badName = true;
         else if (!here) Object.assign(rec, { away: true, lesson: msg.lesson });
         else if (auto && !msg.usedWeb) {
           ACT.app.applyCode(a);
@@ -956,14 +956,15 @@
         await ACT.app.switchLesson(target);
         if (ACT.app.currentLessonId() !== target) return;
       }
-      if (!ACT.app.applyCode(action)) return;
+      // A file ACT can't write is refused; the card is drawn again either way, so it says why.
+      const applied = ACT.app.applyCode(action);
       msg.actions = msg.actions || [];
-      msg.actions[idx] = Object.assign({}, msg.actions[idx], { applied: true });
+      if (applied) msg.actions[idx] = Object.assign({}, msg.actions[idx], { applied: true });
       const el = listEl.querySelector(`[data-mid="${msg.id}"]`);
       const fresh = renderMessage(msg);
-      el.replaceWith(fresh);
+      if (el) el.replaceWith(fresh);
       colorize(fresh);
-      ACT.app.saveChat(messages);
+      if (applied) ACT.app.saveChat(messages);
     } else if (what === 'run' && msg) {
       msg.actions[idx] = {};
       const el = listEl.querySelector(`[data-mid="${msg.id}"]`);

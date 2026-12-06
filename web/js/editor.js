@@ -85,17 +85,19 @@
     return monaco.Uri.parse('file:///lesson/' + encodeURIComponent(name));
   }
 
-  // files: [{name, text}]
-  function load(files, activeName, lang, primaryName) {
+  // files: [{name, text}]. With no files, the lesson gets an empty main file, unless makePrimary is
+  // false (its folder has a main file ACT can't open).
+  function load(files, activeName, lang, primaryName, makePrimary) {
     trackLang = lang;
     primary = primaryName;
+    editor.setModel(null);
     Object.values(models).forEach((m) => m.dispose());
     models = {};
     order = [];
     highlightIds = {};
     flashIds = {};
     for (const f of files) addModel(f.name, f.text);
-    if (!order.length && primaryName) addModel(primaryName, '');
+    if (!order.length && primaryName && makePrimary !== false) addModel(primaryName, '');
     setActive(activeName && models[activeName] ? activeName : order[0]);
   }
 

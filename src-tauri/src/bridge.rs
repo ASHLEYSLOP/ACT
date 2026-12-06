@@ -152,6 +152,14 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
             crate::quit_now(app);
             Ok(json!(true))
         }
+        "app.holdQuit" => {
+            crate::hold_quit();
+            Ok(json!(true))
+        }
+        "app.cancelQuit" => {
+            crate::cancel_quit();
+            Ok(json!(true))
+        }
         "debug.log" => {
             if system::dev_mode() {
                 eprintln!("[page] {}", opt("text"));

@@ -40,6 +40,10 @@
   let switchSeq = 0;
   let saveTimer = null;
   let savedText = {}; // the open lesson's files as last loaded or saved; only changed ones are written
+  // The open lesson's files that aren't text ACT can open (audit ACT-B04). They're never written, and
+  // nothing (a new file, the tutor's code) may take their names (review R1).
+  let unopened = new Set();
+  let failedSaves = []; // what the last save couldn't write, and why
   let claude = { found: null };
   let runningNow = false;
   let problems = { errors: 0, warnings: 0 };
@@ -244,7 +248,7 @@
   // The character select screen comes between choosing a language and the lesson.
   async function showSelect(id) {
     await ACT.chat.skipTyping();
-    if (trackId) await saveNow();
+    if (trackId && !(await saveBeforeLeaving())) return;
     const st = await readState(id);
     const current = st && st.character ? st.character : undefined;
     document.body.classList.remove('at-home', 'in-track');
@@ -253,7 +257,7 @@
 
   async function showHome() {
     await ACT.chat.skipTyping();
-    if (trackId) await saveNow();
+    if (trackId && !(await saveBeforeLeaving())) return;
     switchSeq++;
     ACT.chat.leave();
     ACT.output.reset();
@@ -434,15 +438,17 @@
     const dir = `tracks/${trackId}/lessons/${id}`;
     const names = await ACT.store.list(dir).catch(() => []);
     const files = [];
+    const skipped = [];
     for (const n of names) {
       try {
         files.push({ name: n, text: (await ACT.store.read(`${dir}/${n}`)) || '' });
       } catch (e) {
+        skipped.push(n);
         if (!notedSkips.has(`${dir}/${n}`)) ACT.chat.note(`Not opened: ${n} (${e.message})`);
         notedSkips.add(`${dir}/${n}`);
       }
     }
-    return files;
+    return { files, skipped };
   }
 
   async function switchLesson(id, opts) {
@@ -451,9 +457,9 @@
     if (!lesson) return;
     if (lessonId === id && !opts.opening) return;
     const token = ++switchSeq;
-    if (lessonId) await saveNow();
+    if (lessonId && !(await saveBeforeLeaving())) return;
     if (token !== switchSeq) return;
-    const files = await loadLessonFiles(id);
+    const { files, skipped } = await loadLessonFiles(id);
     if (token !== switchSeq) return;
     // From here on nothing waits until the editor holds the new lesson, so a save always writes a
     // lesson's own files into its own folder.
@@ -463,7 +469,10 @@
     state.current = id;
     if (!greeting) state.started[id] = true;
     savedText = Object.fromEntries(files.map((f) => [f.name, f.text]));
-    ACT.editor.load(files, state.openFile[id], TRACKS[trackId].lang, TRACKS[trackId].file);
+    unopened = new Set(skipped);
+    // A lesson with no files gets an empty main file, unless the folder has one ACT can't open.
+    const main = TRACKS[trackId].file;
+    ACT.editor.load(files, state.openFile[id], TRACKS[trackId].lang, main, !unopened.has(main));
     ACT.editor.clearHighlights();
     ACT.editor.setDiagnostics([]);
     ACT.output.reset();
@@ -564,13 +573,14 @@
     saveTimer = setTimeout(saveNow, 800);
   }
 
+  // Saves the open lesson's changed files. Returns whether everything was saved.
   async function saveNow() {
     clearTimeout(saveTimer);
-    if (!trackId || !lessonId) return;
+    if (!trackId || !lessonId) return true;
     const dir = `tracks/${trackId}/lessons/${lessonId}`;
     const failed = [];
     for (const [n, t] of Object.entries(ACT.editor.getFiles())) {
-      if (savedText[n] === t) continue;
+      if (savedText[n] === t || unopened.has(n)) continue;
       try {
         await ACT.store.write(`${dir}/${n}`, t);
         savedText[n] = t;
@@ -583,6 +593,38 @@
     const status = $('#status-save');
     status.hidden = !failed.length;
     status.textContent = failed.length ? `⚠ Couldn't save ${failed.join(', ')}` : '';
+    failedSaves = failed;
+    return !failed.length;
+  }
+
+  // Before leaving the open lesson (for another lesson or course, the course list, or quitting): saves
+  // it, and if that fails, asks before the unsaved changes are lost (review R2). True: go ahead.
+  async function saveBeforeLeaving() {
+    if (await saveNow()) return true;
+    return ACT.ui.confirm(`Couldn't save ${failedSaves.join(', ')}. If you leave now, your changes are lost.`, {
+      ok: 'Leave Without Saving',
+      cancel: 'Stay Here',
+      danger: true,
+      safe: true,
+    });
+  }
+
+  // Everything waiting to be saved, now. Returns whether the lesson's files were all saved.
+  async function flush() {
+    const ok = await saveNow();
+    await flushChat();
+    return ok;
+  }
+
+  // Quitting (⌘Q, the Dock, logging out): saves first. If a save fails, ACT holds the quit and asks; you
+  // can stay and keep your changes. Returns whether to quit.
+  async function quitting() {
+    const ok = await flush().catch(() => false);
+    if (ok) return true;
+    await ACT.native.call('app.holdQuit').catch(() => {});
+    if (await saveBeforeLeaving()) return true;
+    await ACT.native.call('app.cancelQuit').catch(() => {});
+    return false;
   }
 
   async function saveState() {
@@ -627,6 +669,19 @@
     await ACT.store.writeJSON(`tracks/${id}/state.json`, st);
   }
 
+  // Why ACT can't put text into this file, or null if it can. Some names are never allowed. A file in the
+  // lesson's folder that ACT couldn't open (review R1) is known only for the open lesson, so for another
+  // lesson (`lesson`) only the name is checked; Apply switches to that lesson and checks again.
+  function fileProblem(name, lesson) {
+    if (!validName(name))
+      return typeof name === 'string' && name.includes('/')
+        ? "lessons don't have folders"
+        : "ACT can't use that file name";
+    if ((!lesson || lesson === lessonId) && unopened.has(name))
+      return "it's in the lesson's folder but isn't text ACT can open";
+    return null;
+  }
+
   function validName(n) {
     return typeof n === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,60}$/.test(n) && !n.includes('..');
   }
@@ -638,6 +693,10 @@
     if (!name) return;
     if (!validName(name)) {
       await ACT.ui.alert('Use letters, numbers, dots, dashes and underscores only.');
+      return;
+    }
+    if (unopened.has(name)) {
+      await ACT.ui.alert(`${name} is already in this lesson's folder, but it isn't text ACT can open.`);
       return;
     }
     if (!ACT.editor.createFile(name, '')) {
@@ -677,10 +736,10 @@
     return !files[n] || !files[n].trim();
   }
 
-  // Puts a reply's code into its file. A name ACT can't use as a lesson file (one with a folder, like
-  // res/resources.res) is refused, never swapped for the open file (audit ACT-F02): returns null.
+  // Puts a reply's code into its file. A file ACT can't write (see fileProblem) is refused, never
+  // swapped for the open file (audit ACT-F02): returns null.
   function applyCode(a) {
-    if (!validName(a.file)) return null;
+    if (fileProblem(a.file)) return null;
     const r = ACT.editor.applyCode({ file: a.file, text: a.text, lines: a.lines, after: a.after });
     if (character()) ACT.sound.play('evidenceshoop', { volume: 0.6 });
     saveNow();
@@ -938,6 +997,7 @@
     buildContext,
     applyCode,
     validName,
+    fileProblem,
     fileIsEmpty,
     askAboutSelection,
     askAboutProblem,
@@ -953,7 +1013,8 @@
     toggleMinimap,
     previewColors: applyTheme,
     settings: () => settings,
-    flush: saveNow, // called before quitting
+    flush,
+    quitting, // called by the app when you quit
   };
 
   document.addEventListener('DOMContentLoaded', start);

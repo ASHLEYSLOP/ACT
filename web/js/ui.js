@@ -3,7 +3,9 @@
 (function (ACT) {
   const esc = (s) => ACT.util.escapeHTML(s);
 
-  function open({ message, input, ok, cancel, danger }) {
+  // safe: Return picks Cancel, not OK, and Cancel has the focus (for a dangerous OK, like leaving without
+  // saving).
+  function open({ message, input, ok, cancel, danger, safe }) {
     return new Promise((resolve) => {
       const root = document.createElement('div');
       root.className = 'ui-dialog';
@@ -32,12 +34,12 @@
         } else if (e.key === 'Enter') {
           e.preventDefault();
           e.stopPropagation();
-          answer(true);
+          answer(!safe);
         }
       };
       document.addEventListener('keydown', onKey, true);
       root.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => answer(b.dataset.v === 'ok')));
-      setTimeout(() => (field || root.querySelector('[data-v="ok"]')).focus(), 0);
+      setTimeout(() => (field || root.querySelector(`[data-v="${safe ? 'cancel' : 'ok'}"]`)).focus(), 0);
       if (field) field.select();
     });
   }

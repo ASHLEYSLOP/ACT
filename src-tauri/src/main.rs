@@ -13,7 +13,7 @@ mod system;
 mod tutor;
 
 use serde_json::json;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::window::Color;
@@ -31,6 +31,8 @@ const WINDOW_STATE: StateFlags = StateFlags::SIZE
 
 static QUIT_REQUESTED: AtomicBool = AtomicBool::new(false);
 static QUITTING: AtomicBool = AtomicBool::new(false);
+static QUIT_HELD: AtomicBool = AtomicBool::new(false);
+static QUIT_ATTEMPT: AtomicU64 = AtomicU64::new(0);
 
 fn main() {
     let app = tauri::Builder::default()
@@ -127,15 +129,32 @@ fn begin_quit(app: &AppHandle) {
     }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.eval(
-            "(async () => { try { if (window.ACT && ACT.app && ACT.app.flush) await ACT.app.flush(); } catch (e) {} \
-             window.__TAURI__.core.invoke('bridge', { cmd: 'app.quitNow', args: {} }); })();",
+            "(async () => { let go = true; try { if (window.ACT && ACT.app && ACT.app.quitting) go = await ACT.app.quitting(); } catch (e) {} \
+             if (go) window.__TAURI__.core.invoke('bridge', { cmd: 'app.quitNow', args: {} }); })();",
         );
     }
+    // If the page doesn't answer, quit anyway after 2 s, unless it's holding the quit to ask you
+    // about changes it couldn't save.
+    let attempt = QUIT_ATTEMPT.fetch_add(1, Ordering::SeqCst) + 1;
     let handle = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(2));
-        quit_now(&handle);
+        if QUIT_ATTEMPT.load(Ordering::SeqCst) == attempt && !QUIT_HELD.load(Ordering::SeqCst) {
+            quit_now(&handle);
+        }
     });
+}
+
+/// The page is asking you about unsaved changes: the quit waits for your answer (review R2).
+pub fn hold_quit() {
+    QUIT_HELD.store(true, Ordering::SeqCst);
+}
+
+/// You chose to stay: ACT keeps running, and a later quit starts over.
+pub fn cancel_quit() {
+    QUIT_HELD.store(false, Ordering::SeqCst);
+    QUIT_ATTEMPT.fetch_add(1, Ordering::SeqCst);
+    QUIT_REQUESTED.store(false, Ordering::SeqCst);
 }
 
 pub fn quit_now(app: &AppHandle) {
