@@ -30,7 +30,8 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
     };
     match cmd {
         // Files in the data folder (paths are relative to it).
-        "store.read" => Ok(store::read(&s("path")?)
+        // null when the file doesn't exist; an error when it can't be read or isn't text.
+        "store.read" => Ok(store::read(&s("path")?)?
             .map(Value::from)
             .unwrap_or(Value::Null)),
         "store.write" => {

@@ -356,11 +356,21 @@
     return lessonById(lessonId);
   }
 
+  // A lesson's files. One that isn't text (a picture, tile data, another encoding) is left out, so it's
+  // never opened as an empty tab and saved back over (audit ACT-B04); the chat says so once.
+  const notedSkips = new Set();
   async function loadLessonFiles(id) {
     const dir = `tracks/${trackId}/lessons/${id}`;
     const names = await ACT.store.list(dir).catch(() => []);
     const files = [];
-    for (const n of names) files.push({ name: n, text: (await ACT.store.read(`${dir}/${n}`)) || '' });
+    for (const n of names) {
+      try {
+        files.push({ name: n, text: (await ACT.store.read(`${dir}/${n}`)) || '' });
+      } catch (e) {
+        if (!notedSkips.has(`${dir}/${n}`)) ACT.chat.note(`Not opened: ${n} (${e.message})`);
+        notedSkips.add(`${dir}/${n}`);
+      }
+    }
     return files;
   }
 

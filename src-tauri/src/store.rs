@@ -95,8 +95,21 @@ pub fn resolve(path: &str) -> Result<PathBuf, String> {
     Ok(u)
 }
 
-pub fn read(path: &str) -> Option<String> {
-    fs::read_to_string(resolve(path).ok()?).ok()
+/// A text file: Some(text), or None when it doesn't exist. A file that isn't UTF-8 text (a picture, tile
+/// data, another encoding) is an error, so the page never opens it as an empty tab and saves that back
+/// over it (audit ACT-B04).
+pub fn read(path: &str) -> Result<Option<String>, String> {
+    read_file(&resolve(path)?)
+}
+
+fn read_file(u: &Path) -> Result<Option<String>, String> {
+    match fs::read(u) {
+        Ok(bytes) => String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|_not_text| "not UTF-8 text".to_string()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// Writes a file whole: to a temporary name first, then renamed over the old one.
@@ -167,6 +180,24 @@ mod tests {
         );
         assert_eq!(resolve("a//b").unwrap(), root().join("a").join("b"));
         assert_eq!(resolve("./x").unwrap(), root().join(".").join("x"));
+    }
+
+    #[test]
+    fn reading_tells_missing_files_from_ones_that_are_not_text() {
+        let dir = std::env::temp_dir().join(format!("act-store-read-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("main.c"), "int x;\n").unwrap();
+        fs::write(dir.join("tiles.chr"), [0x80, 0xff, 0x00, 0xc3]).unwrap();
+        assert_eq!(
+            read_file(&dir.join("main.c")),
+            Ok(Some("int x;\n".to_string()))
+        );
+        assert_eq!(read_file(&dir.join("missing.c")), Ok(None));
+        assert_eq!(
+            read_file(&dir.join("tiles.chr")),
+            Err("not UTF-8 text".to_string())
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
