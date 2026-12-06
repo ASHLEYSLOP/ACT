@@ -20,7 +20,8 @@ const OUTPUT_LIMIT: usize = 2_000_000;
 struct Running {
     id: u64,
     killer: Box<dyn ChildKiller + Send + Sync>,
-    writer: Box<dyn Write + Send>,
+    /// Typed input, written to the program by its own thread (see launch).
+    input: mpsc::Sender<Vec<u8>>,
 }
 
 struct State {
@@ -259,13 +260,14 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
         let _ = child.kill();
         return fail("Couldn't connect to the program's terminal.\n".into());
     };
+    let input = input_thread(writer);
     let t0 = Instant::now();
     {
         let mut s = STATE.lock().unwrap();
         s.running = Some(Running {
             id,
             killer: child.clone_killer(),
-            writer,
+            input,
         });
     }
     emit(id, "run.phase", json!({ "phase": "run" }));
@@ -350,11 +352,29 @@ fn signal_name(num: i32, raw: &str) -> String {
 }
 
 /// Typed input goes to the program as if typed in a terminal ("\u{4}" = end of input, like Control-D).
+/// Typed input goes to the program from its own thread: when a program isn't reading, the terminal's
+/// input queue fills up and the write waits, which must never hold up Stop or Quit (audit ACT-B05).
+/// Returns where to send the input; the thread ends when the program does.
+fn input_thread(mut writer: Box<dyn Write + Send>) -> mpsc::Sender<Vec<u8>> {
+    let (input, typed) = mpsc::channel::<Vec<u8>>();
+    thread::spawn(move || {
+        for bytes in typed {
+            if writer
+                .write_all(&bytes)
+                .and_then(|()| writer.flush())
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+    input
+}
+
 pub fn send(text: &str) {
-    let mut s = STATE.lock().unwrap();
-    if let Some(r) = s.running.as_mut() {
-        let _ = r.writer.write_all(text.as_bytes());
-        let _ = r.writer.flush();
+    let s = STATE.lock().unwrap();
+    if let Some(r) = s.running.as_ref() {
+        let _ = r.input.send(text.as_bytes().to_vec());
     }
 }
 
