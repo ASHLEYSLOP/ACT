@@ -312,7 +312,10 @@
     ACT.app.setRunning(on);
   }
 
+  // A fresh terminal for another lesson or course. A program still running is stopped, so it can't
+  // carry on unseen with the Stop button gone (audit ACT-F07).
   function reset() {
+    if (running) ACT.native.call('run.stop').catch(() => {});
     if (runId != null) minId = runId + 1;
     runId = null;
     last = null;

@@ -1,6 +1,6 @@
 // Self-test (tools/selftest.sh): Stop always stops a program, even one that ignores the hang-up signal
 // while typed input is waiting for it (audit ACT-B05), and program output keeps every character when a
-// character is split between two reads (ACT-B10).
+// character is split between two reads (ACT-B10). Leaving a lesson stops its program (ACT-F07).
 (async () => {
   const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -63,5 +63,28 @@
   const broken = (text.match(/�/g) || []).length;
   const accents = (text.match(/é/g) || []).length;
   check('split characters survive', broken === 0 && accents === 20000, `${broken} broken, ${accents} of 20000 é`);
+
+  // 3. Leaving the lesson stops a program that never ends (ACT-F07), and so does going to the course list.
+  // Each check waits for its own run's exit: starting a run also ends the one before it.
+  const exits = [];
+  let runId = null;
+  ACT.native.on('run.exit', (ev) => exits.push(ev));
+  ACT.native.call = ((real) => async (cmd, args) => {
+    const r = await real(cmd, args);
+    if (cmd === 'run.start') runId = r;
+    return r;
+  })(ACT.native.call);
+  const ended = () => until(() => exits.some((e) => e.phase === 'run' && e.runId === runId), 3000);
+  const endless = '#include <unistd.h>\n\nint main(void) {\n    for (;;) sleep(1);\n}\n';
+  setCode(endless);
+  ACT.app.run('run');
+  await until(() => !document.querySelector('.term-input').hidden, 20000);
+  await ACT.app.switchLesson('c-02');
+  check('leaving the lesson stops its program', await ended(), JSON.stringify(exits));
+  setCode(endless);
+  ACT.app.run('run');
+  await until(() => !document.querySelector('.term-input').hidden, 20000);
+  await ACT.app.showHome();
+  check('going to the course list stops it', await ended(), JSON.stringify(exits));
   log('DONE');
 })();

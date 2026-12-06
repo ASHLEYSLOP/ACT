@@ -259,6 +259,7 @@
     if (trackId) await saveNow();
     switchSeq++;
     ACT.chat.leave();
+    ACT.output.reset();
     ACT.select.hide();
     ACT.scene.setCharacter(null);
     document.body.classList.add('at-home');
