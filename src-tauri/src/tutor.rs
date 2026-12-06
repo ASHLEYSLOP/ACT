@@ -33,6 +33,10 @@ const WEB_SITES: [&str; 12] = [
     "www.nxp.com",               // Motorola's 68000 manuals, now hosted by NXP
 ];
 
+/// The oldest Claude Code with every flag the tutor uses (`--restricted`, `--safe-mode`, …). An older one
+/// would refuse to start, so ACT says to update it instead.
+const MIN_VERSION: [u32; 3] = [2, 1, 248];
+
 /// The running replies, by the page's message id, and the ones the learner stopped.
 static PROCESSES: LazyLock<Mutex<HashMap<String, Arc<SharedChild>>>> =
     LazyLock::new(Default::default);
@@ -168,7 +172,11 @@ pub fn status() -> Value {
     let v = run_quick(&path, &["--version"], Duration::from_secs(15));
     let version = v.split_whitespace().next().unwrap_or("").to_string();
     let s = run_quick(&path, &["auth", "status"], Duration::from_secs(15));
-    let mut d = json!({ "found": true, "path": path.to_string_lossy(), "version": version });
+    let too_old = is_too_old(&version);
+    let mut d = json!({
+        "found": true, "path": path.to_string_lossy(), "version": version,
+        "minVersion": MIN_VERSION.map(|n| n.to_string()).join("."), "tooOld": too_old,
+    });
     if let Some(signed) = serde_json::from_str::<Value>(&s)
         .ok()
         .and_then(|o| o.get("loggedIn").and_then(|v| v.as_bool()))
@@ -176,6 +184,13 @@ pub fn status() -> Value {
         d["signedIn"] = json!(signed);
     }
     d
+}
+
+/// Whether `claude --version`'s number ("2.1.284") is older than `MIN_VERSION`. A number ACT can't read
+/// counts as new enough, so an unexpected format never blocks the tutor.
+fn is_too_old(version: &str) -> bool {
+    let parts: Vec<u32> = version.split('.').map_while(|p| p.parse().ok()).collect();
+    parts.len() == 3 && parts[..] < MIN_VERSION[..]
 }
 
 /// `claude auth login` opens the browser; the user approves there and it finishes by itself.
@@ -570,6 +585,20 @@ mod tests {
         "--strict-mcp-config",
         "--disable-slash-commands",
     ];
+
+    #[test]
+    fn versions_older_than_the_minimum_are_too_old() {
+        for old in ["2.1.247", "2.0.999", "1.9.300", "0.0.1"] {
+            assert!(is_too_old(old), "{old}");
+        }
+        for ok in ["2.1.248", "2.1.284", "2.2.0", "3.0.0", "10.0.0"] {
+            assert!(!is_too_old(ok), "{ok}");
+        }
+        // Unreadable numbers never block the tutor.
+        for odd in ["", "2.1", "2.1.x", "v2.1.100", "unknown"] {
+            assert!(!is_too_old(odd), "{odd:?}");
+        }
+    }
 
     #[test]
     fn first_reply_starts_a_named_session_with_web_tools() {

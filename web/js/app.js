@@ -216,6 +216,11 @@
       ACT.chat.banner(
         "Claude Code isn't installed, so the tutor can't reply. Install it from <b>claude.com/code</b>, then restart ACT.",
       );
+    } else if (claude.tooOld) {
+      ACT.chat.banner(
+        `The tutor needs Claude Code ${esc(claude.minVersion)} or newer (you have ${esc(claude.version)}). ` +
+          'Update it (run <b>claude update</b> in Terminal), then restart ACT.',
+      );
     } else if (claude.signedIn === false) {
       ACT.chat.banner(
         'The tutor uses your Claude plan through Claude Code, which is signed out. <button id="signin-btn">Sign in to Claude</button>',
