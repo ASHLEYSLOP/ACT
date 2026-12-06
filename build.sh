@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds "ACT.app" into ./build.noindex: the web app in ./web, wrapped by the Tauri (Rust) shell in
 # ./src-tauri. (The .noindex suffix keeps Spotlight and Launchpad from listing the build copy.)
-# Pass --install to also install it in /Applications.
+# Pass --install to also install it in /Applications, or --stage-only to only stage the page (step 1), which
+# is all `cargo check`, `cargo clippy` and `cargo test` need (tools/check.sh, the CI checks).
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:$PATH"
@@ -24,6 +25,11 @@ for d in sorted(pathlib.Path("web/characters").iterdir()):
         out.append(c)
 pathlib.Path(sys.argv[1]).write_text("window.ACT_CHARACTERS = " + json.dumps(out) + ";\n")
 PY
+
+if [ "${1:-}" = "--stage-only" ]; then
+  echo "Staged $STAGE"
+  exit 0
+fi
 
 # 2. The program.
 (cd src-tauri && cargo build --release --quiet)

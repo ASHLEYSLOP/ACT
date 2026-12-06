@@ -1,0 +1,67 @@
+# ACT's checks on every pull request and every push to main (audit ACT-B09):
+#   - on a Mac: tools/check.sh, as on Ashley's Mac (formatting, lints, Rust unit tests, JavaScript tests).
+#     The in-app self-tests (check.sh --app) need a desktop session, so they stay on the Mac.
+#   - on Windows: a compile check, so the Windows code paths keep building until there's a Windows
+#     version of ACT (Ashley's decision: Windows later).
+# Tool versions are pinned here and the action to a commit, so a run checks the same thing every time.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_VERSION: "1.100.1"
+  BIOME_VERSION: "2.6.10"
+  RUFF_VERSION: "0.17.6"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the tools
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt
+          rustup default "$RUST_VERSION"
+          npm install --global "@biomejs/biome@$BIOME_VERSION"
+          pipx install "ruff==$RUFF_VERSION"
+      # Compiling the Rust code embeds the page, so it's staged first.
+      - name: Stage the page
+        run: ./build.sh --stage-only
+      - name: Check
+        run: tools/check.sh
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+      # Only the folder has to exist for a compile check; the generated curriculum files don't matter.
+      - name: Stage the page
+        run: mkdir -p build.noindex && cp -R web build.noindex/web
+      - name: Compile check
+        working-directory: src-tauri
+        run: cargo check --locked --all-targets

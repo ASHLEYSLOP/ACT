@@ -4,7 +4,9 @@
 #   tools/check.sh --fix   apply the formatters first
 #   tools/check.sh --app   also build the app and run the in-app self-tests
 # Needs Rust (Homebrew rustup), Biome and Ruff (brew install biome ruff), and one ./build.sh run
-# first, because compiling the Rust code embeds build.noindex/web.
+# first (./build.sh --stage-only is enough without --app), because compiling the Rust code embeds
+# build.noindex/web. The same checks, without --app, run on GitHub for every pull request
+# (.github/workflows/check.yml).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:$PATH"
