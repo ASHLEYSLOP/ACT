@@ -42,7 +42,7 @@ Preferences and About open over any screen.
 | `store.rs` | The data folder: reads, whole-file writes, listing a lesson's files, the Trash |
 | `runner.rs` | Builds C and C++ with clang and runs the program in a pseudo-terminal |
 | `tutor.rs` | Runs Claude Code for each tutor message and streams its reply back |
-| `system.rs`, `appicon.rs`, `events.rs` | Opening links and folders, the dev and test switches, keeping the Mac awake while the tutor replies; the app icon; events to the page |
+| `system.rs`, `appicon.rs`, `events.rs` | Opening links and folders, the dev and test switches, keeping App Nap from slowing ACT while the tutor replies; the app icon; events to the page |
 
 The Rust side answers each `bridge` call and sends everything else as events: `run.phase`, `run.built`,
 `run.out` and `run.exit` go to `output.js`; `tutor.delta`, `tutor.status`, `tutor.tool`, `tutor.done` and
@@ -98,8 +98,9 @@ Each of these was broken once and is now held by the code and checked by a test.
   nothing is written into it.
 - **`lessonId` names the lesson whose files the editor holds**, so a save always writes a lesson's files
   into its own folder, however fast you switch.
-- **A reply acts on the course and lesson it was asked in.** Its code cards apply to that lesson (`msg.lesson`),
-  even if you have moved on, and a reply that arrives or fails after you leave the course is saved there.
+- **A reply acts on the course and lesson it was asked in.** Code that arrives after you've moved on isn't
+  put in; it waits as a suggestion, and every code card's Apply goes to that lesson (`msg.lesson`). A reply
+  that arrives or fails after you leave the course is saved in that course's chat.
 - **One tutor request at a time.** `chat.js` claims the tutor before it waits for anything.
 - **A running program belongs to the open lesson.** Leaving the lesson or course stops it.
 - **Only the newest dialog answers the keyboard**, Return answers the button that has the focus, Tab stays

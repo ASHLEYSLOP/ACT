@@ -14,7 +14,8 @@ beside the code editor. Vibe-coded by Ashley Rojas with Claude.
   code and runs wait for your click. For Genesis and NES facts it checks the reference library in
   `knowledge/` and a short list of retro-development sites.
 - **Lesson files** can sit in folders inside the lesson, up to three deep (`src/player.c`,
-  `res/sprites.res`).
+  `res/sprites.res`). The lesson's `out/` and `build/` folders are left to build tools: ACT doesn't open
+  them.
 - **Skill level:** Beginner (every term explained), Intermediate (knows the basics, wants help) or Expert
   (focused questions, tutoring when asked). It changes how the tutor talks to you.
 - **Tutor characters** (optional): a character tutors you in Ace Attorney style. Replies type out with voice

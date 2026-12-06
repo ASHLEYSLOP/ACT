@@ -24,13 +24,17 @@ The cleanup after the December 2026 audit and review: safety, your work, and rea
   lesson's code into another.
 - A reply that fails while you're away from its course leaves a note in its chat, with a Try again button.
 - Lesson files can be in folders, up to three deep (`src/player.c`, `res/sprites.res`), and C and C++ build
-  every source file in them.
+  every source file in them. A lesson's `out/` and `build/` folders are left to build tools, files ACT
+  can't open are named in one chat note, and a message sends the tutor at most 100,000 characters of
+  the lesson's files (the open file always goes).
+- Deleting a file or resetting a lesson deletes nothing if a reply opens another lesson while ACT asks.
 
 **Running code**
 - Stop always stops a program, even one that ignores it or is still being built. Leaving a lesson stops its
   program.
 - Program output keeps every character and color code whole, and programs get a UTF-8 locale.
-- Claude Code is found the way your Terminal finds it.
+- Claude Code is found the way your Terminal finds it, and something your shell leaves running can't make
+  ACT wait. A reply that finishes with no text is an error with Try again, not an empty bubble.
 
 **The workspace**
 - File tabs, lessons, Problems rows, menus and the chat's buttons work from the keyboard, VoiceOver reads

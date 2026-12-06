@@ -323,8 +323,8 @@ fn diagnostic_file(raw: &str, dir: &Path) -> String {
         .to_string()
 }
 
-/// The learner's program, started in its lesson folder without what ACT keeps from programs, in a plain
-/// terminal, with a locale.
+/// The learner's program, started in the build copy of its lesson's files (`builds/<course>/src`), without
+/// what ACT keeps from programs, in a plain terminal, with a locale.
 fn program_command(exe: &Path, cwd: &Path) -> CommandBuilder {
     let mut cmd = CommandBuilder::new(exe);
     cmd.cwd(cwd);
