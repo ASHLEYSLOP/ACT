@@ -271,6 +271,14 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
     let t0 = Instant::now();
     {
         let mut s = state();
+        // A newer Run may have started while this program was being built: it's no longer wanted,
+        // and nothing would ever stop it (audit ACT-B12). The check shares the lock that records it.
+        if s.run_id != id {
+            drop(s);
+            let _ = child.kill();
+            let _ = child.wait();
+            return;
+        }
         s.running = Some(Running {
             id,
             killer: child.clone_killer(),
