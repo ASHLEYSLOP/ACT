@@ -42,6 +42,14 @@
     if (box.querySelector('[href^="javascript:" i], [src^="javascript:" i]')) problems.push('javascript: URL');
     log(problems.length ? `FAIL ${name}: ${problems.join(', ')}` : `PASS ${name}`);
   }
+  // Markdown pictures become links that open in the browser, so nothing loads but the address isn't lost.
+  box.innerHTML = ACT.chat.md('See ![the VDP diagram](https://plutiedev.com/vdp.png) here.');
+  const link = box.querySelector('a[data-href="https://plutiedev.com/vdp.png"]');
+  log(
+    link && /the VDP diagram/.test(link.textContent)
+      ? 'PASS picture becomes a link'
+      : `FAIL picture becomes a link: ${box.innerHTML}`,
+  );
   box.remove();
   log('DONE');
 })();

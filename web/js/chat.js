@@ -127,6 +127,10 @@
         link(href, title, text) {
           return `<a href="#" data-href="${esc(href || '')}" title="${esc(href || '')}">${text}</a>`;
         },
+        // Pictures become links too, so a reply can't make ACT load anything from the web.
+        image(href, title, text) {
+          return `<a href="#" data-href="${esc(href || '')}" title="${esc(href || '')}">Picture: ${esc(text || href || '')}</a>`;
+        },
       },
     });
   }
