@@ -154,7 +154,7 @@
     side.innerHTML =
       c.kind === 'char'
         ? `<img src="${ACT.characters.avatarURL(c.char)}" alt=""><span>${esc(c.char.name)}</span>`
-        : `<span class="sel-q">${c.kind === 'none' ? '∅' : '?'}</span><span>${title(c)}</span>`;
+        : `<span class="sel-q">${c.kind === 'none' ? '∅' : '?'}</span><span>${esc(title(c))}</span>`;
   }
 
   function onKey(e) {

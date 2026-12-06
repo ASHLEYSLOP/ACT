@@ -55,6 +55,10 @@
     return crypto.randomUUID();
   }
 
+  // The rule for building HTML from strings (innerHTML, insertAdjacentHTML): text from the tutor, from
+  // you, from a file or from settings goes in only through escapeHTML (esc), through chat.js's md()
+  // (which sanitizes), or as textContent. Only the app's own fixed strings and numbers it computed go in
+  // as they are.
   function escapeHTML(s) {
     return String(s).replace(
       /[&<>"']/g,

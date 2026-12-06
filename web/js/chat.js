@@ -314,7 +314,11 @@
       tw = null;
     }
     track = t;
-    messages = msgs || [];
+    // The saved chat (tracks/<course>/chat.json) can be edited by hand, and message ids go into the
+    // page's markup and selectors: a message whose id isn't a plain token gets a new one.
+    messages = (Array.isArray(msgs) ? msgs : [])
+      .filter((m) => m && typeof m === 'object')
+      .map((m) => (/^[\w-]{1,64}$/.test(m.id) ? m : Object.assign(m, { id: ACT.util.uuid() })));
     busy = null;
     statusEl.hidden = true;
     renderAll();

@@ -121,7 +121,7 @@
             <h3>Editor</h3>
             <label class="pf-check"><input type="checkbox" id="pf-minimap" ${d.editor.minimap ? 'checked' : ''}> Show the minimap (the code overview beside the editor)</label>
             <label class="pf-check"><input type="checkbox" id="pf-wrap" ${d.editor.wordWrap ? 'checked' : ''}> Wrap long lines (⌥Z toggles it, like VS Code)</label>
-            <label class="pf-inline">Font size <input type="number" id="pf-font" min="9" max="28" value="${d.fontSize}"></label>
+            <label class="pf-inline">Font size <input type="number" id="pf-font" min="9" max="28" value="${esc(d.fontSize)}"></label>
           </section>
           <section>
             <h3>Terminal</h3>
