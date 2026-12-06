@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 const LOOKUP_TOOLS: [&str; 3] = ["Read", "Grep", "Glob"];
 const WEB_TOOLS: [&str; 2] = ["WebSearch", "WebFetch"];
-/// The only sites WebFetch may open (search results can only lead to these). The tutor's system prompt
+/// The only sites `WebFetch` may open (search results can only lead to these). The tutor's system prompt
 /// names the same sites (`WEB_SITES_TEXT` in web/js/prompts.js); keep the two in step.
 const WEB_SITES: [&str; 12] = [
     "plutiedev.com",             // Plutiedev: Genesis programming
