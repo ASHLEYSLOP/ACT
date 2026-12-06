@@ -445,6 +445,11 @@ fn failure(
 ) -> Option<Value> {
     let said = stderr.trim();
     let (message, code) = match result {
+        // A run that worked but said nothing would be an empty bubble (review FR05).
+        Some(Ok(())) if text.trim().is_empty() => (
+            format!("Claude Code stopped without a reply (exit code {exit})."),
+            "",
+        ),
         Some(Ok(())) => return None,
         Some(Err(e)) => {
             let code = match error_code(&e) {
@@ -946,6 +951,13 @@ mod tests {
     #[test]
     fn how_a_run_ends() {
         assert_eq!(failure("Hi!", Some(Ok(())), "", 0), None);
+        // A run that worked but said nothing is no reply either (review FR05).
+        let empty = failure("", Some(Ok(())), "", 0).unwrap();
+        assert_eq!(
+            empty["message"],
+            "Claude Code stopped without a reply (exit code 0)."
+        );
+        assert_eq!(empty["code"], "");
         // No closing line: the reply was cut off, and what arrived is kept.
         let cut = failure("Half a re", None, "", 1).unwrap();
         assert_eq!(cut["partial"], "Half a re");
