@@ -1,6 +1,7 @@
 // Self-test (SEED=tools/fixtures/sinks tools/selftest.sh tools/test_sinks.js): values from hand-edited
 // or damaged files never run as code when ACT puts them into the page (front-end audit §6 Q12). Also
-// checks the banner for a Claude Code that is too old for the tutor (Q4).
+// checks the banner for a Claude Code that is too old for the tutor (Q4), and that the page can't write
+// outside settings and courses (ACT-B07).
 (async () => {
   const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -91,6 +92,13 @@
     !banner.hidden && /2\.1\.248 or newer \(you have 2\.1\.100\)/.test(banner.textContent),
     banner.textContent,
   );
+
+  // The page reaches only settings.json and the courses, not the tutor's folder (ACT-B07).
+  const refused = await ACT.store
+    .write('tutor/.claude/settings.json', '{}')
+    .then(() => false)
+    .catch(() => true);
+  check("the page can't write into the tutor's folder", refused, 'written');
 
   // While the content security policy is on, injected handlers can't run, so this check can't fail;
   // the guard is devlog.js, which reports each blocked handler as an ERROR that fails the test.

@@ -5,6 +5,7 @@
 
   // Claude Code's model aliases always point at the newest version of each model; the version
   // actually used is remembered from replies ("claude-opus-5-5" -> "Opus 5.5") and shown in the picker.
+  // tutor.rs accepts only these aliases and EFFORTS below (MODELS and EFFORTS there); keep them in step.
   const MODELS = [
     { id: 'opus', name: 'Opus' },
     { id: 'sonnet', name: 'Sonnet' },

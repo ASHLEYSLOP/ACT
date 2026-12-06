@@ -56,19 +56,6 @@ pub fn clang_path() -> Option<PathBuf> {
     .find(|p| system::is_executable(p))
 }
 
-pub fn tool_status() -> Value {
-    let Some(clang) = clang_path() else {
-        return json!({ "clang": false });
-    };
-    match Command::new(clang).arg("--version").output() {
-        Ok(out) => {
-            let s = String::from_utf8_lossy(&out.stdout);
-            json!({ "clang": out.status.success(), "clangVersion": s.lines().next().unwrap_or("") })
-        }
-        Err(_) => json!({ "clang": false }),
-    }
-}
-
 // ---------- start / stop ----------
 
 pub fn start(

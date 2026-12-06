@@ -74,11 +74,20 @@ fn copy_dir(src: &Path, dest: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Resolves a relative path inside the data folder; refuses anything that escapes it.
+/// Resolves a path from the page inside the data folder. The page may only reach what it uses:
+/// settings.json (and the copies of a damaged one, settings.json.bad-<date>) and the courses under
+/// tracks/. The tutor's folder, builds and the app icon are off limits (audit ACT-B07), and so is
+/// anything that would leave the data folder.
 pub fn resolve(path: &str) -> Result<PathBuf, String> {
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
-    if parts.is_empty()
-        || parts.contains(&"..")
+    let allowed = match parts.first() {
+        Some(&"tracks") => true,
+        Some(first) => *first == "settings.json" || first.starts_with("settings.json.bad-"),
+        None => false,
+    };
+    if !allowed
+        || (parts[0] != "tracks" && parts.len() > 1)
+        || parts.iter().any(|p| matches!(*p, "." | ".."))
         || path.starts_with('/')
         || path.contains('\\')
         || path.contains(':')
@@ -167,7 +176,7 @@ pub fn reveal(path: &str) {
     crate::system::reveal(&u);
 }
 
-// Characterization tests: they pin what the code does today (December 2026), not what it should do.
+// Tests: where the page's paths may go, how files are read, and saves that happen at once.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -178,8 +187,38 @@ mod tests {
             resolve("tracks/c/state.json").unwrap(),
             root().join("tracks").join("c").join("state.json")
         );
-        assert_eq!(resolve("a//b").unwrap(), root().join("a").join("b"));
-        assert_eq!(resolve("./x").unwrap(), root().join(".").join("x"));
+        assert_eq!(
+            resolve("tracks//c/lessons/c-01/main.c").unwrap(),
+            root().join("tracks/c/lessons/c-01/main.c")
+        );
+        assert_eq!(
+            resolve("settings.json").unwrap(),
+            root().join("settings.json")
+        );
+        assert_eq!(
+            resolve("settings.json.bad-2026-12-05-18-00-00").unwrap(),
+            root().join("settings.json.bad-2026-12-05-18-00-00")
+        );
+    }
+
+    #[test]
+    fn the_page_reaches_only_settings_and_courses() {
+        for off_limits in [
+            "tutor/.claude/settings.json",
+            "tutor/CLAUDE.md",
+            "builds/c/main",
+            "app-icon.png",
+            "settings.json/x",
+            "settings.jsonx",
+            "a//b",
+            "./tracks/c",
+            "tracks/./c",
+        ] {
+            assert!(
+                resolve(off_limits).is_err(),
+                "{off_limits:?} should be refused"
+            );
+        }
     }
 
     #[test]

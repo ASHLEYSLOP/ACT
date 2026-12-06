@@ -71,7 +71,6 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
             runner::stop();
             Ok(json!(true))
         }
-        "run.tools" => Ok(runner::tool_status()),
 
         // The tutor (Claude Code CLI on the user's Claude plan).
         "tutor.send" => {

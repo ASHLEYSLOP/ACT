@@ -15,6 +15,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const LOOKUP_TOOLS: [&str; 3] = ["Read", "Grep", "Glob"];
+/// The model aliases and effort levels the page's pickers offer (MODELS and EFFORTS in web/js/chat.js).
+const MODELS: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 const WEB_TOOLS: [&str; 2] = ["WebSearch", "WebFetch"];
 /// The only sites `WebFetch` may open (search results can only lead to these). The tutor's system prompt
 /// names the same sites (`WEB_SITES_TEXT` in web/js/prompts.js); keep the two in step.
@@ -203,6 +206,7 @@ pub fn sign_in() -> bool {
 // ---------- replies ----------
 
 pub fn send(id: String, args: Map<String, Value>) -> Result<(), String> {
+    check_args(&args)?;
     let path = find_cli().ok_or_else(|| {
         "Claude Code wasn't found. Install it from claude.com/code, then sign in.".to_string()
     })?;
@@ -236,6 +240,51 @@ fn arg_str(a: &Map<String, Value>, key: &str, default: &str) -> String {
         .and_then(|v| v.as_str())
         .unwrap_or(default)
         .to_string()
+}
+
+/// The page's choices go onto Claude Code's command line, so only the values the page offers are
+/// accepted: a model alias, an effort level, and a session id that is a UUID (audit ACT-B07).
+fn check_args(a: &Map<String, Value>) -> Result<(), String> {
+    let text = |key: &str| match a.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.as_str())),
+        Some(_) => Err(format!("The tutor's {key} isn't text.")),
+    };
+    if let Some(m) = text("model")? {
+        if !MODELS.contains(&m) {
+            return Err(format!("Unknown model {m:?}."));
+        }
+    }
+    if let Some(e) = text("effort")? {
+        if !e.is_empty() && !EFFORTS.contains(&e) {
+            return Err(format!("Unknown effort level {e:?}."));
+        }
+    }
+    if let Some(id) = text("sessionId")? {
+        if !id.is_empty() && !is_uuid(id) {
+            return Err("The tutor's session id isn't a UUID.".into());
+        }
+    }
+    text("system")?;
+    text("prompt")?;
+    for key in ["resume", "web"] {
+        if a.get(key).is_some_and(|v| !v.is_boolean() && !v.is_null()) {
+            return Err(format!("The tutor's {key} isn't true or false."));
+        }
+    }
+    Ok(())
+}
+
+/// "8-4-4-4-12" hex digits, as `crypto.randomUUID()` makes them.
+fn is_uuid(s: &str) -> bool {
+    s.len() == 36
+        && s.char_indices().all(|(i, c)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                c == '-'
+            } else {
+                c.is_ascii_hexdigit()
+            }
+        })
 }
 
 /// The Claude Code command line for one reply (the prompt itself goes in on stdin).
@@ -585,6 +634,30 @@ mod tests {
         "--strict-mcp-config",
         "--disable-slash-commands",
     ];
+
+    #[test]
+    fn only_the_pages_own_choices_reach_the_command_line() {
+        let ok = |v: Value| check_args(v.as_object().unwrap()).is_ok();
+        let uuid = "0b7c3f1e-9a2d-4c5b-8e6f-1a2b3c4d5e6f";
+        assert!(ok(json!({})));
+        assert!(ok(
+            json!({ "model": "fable", "effort": "xhigh", "sessionId": uuid, "resume": true, "web": false })
+        ));
+        assert!(ok(json!({ "effort": "", "sessionId": "" })));
+        for bad in [
+            json!({ "model": "claude-opus-5-5" }),
+            json!({ "model": "--dangerously-skip-permissions" }),
+            json!({ "model": 4 }),
+            json!({ "effort": "extreme" }),
+            json!({ "sessionId": "abc" }),
+            json!({ "sessionId": "0b7c3f1e-9a2d-4c5b-8e6f-1a2b3c4d5e6g" }),
+            json!({ "sessionId": format!("{uuid} ") }),
+            json!({ "system": ["x"] }),
+            json!({ "resume": "yes" }),
+        ] {
+            assert!(!ok(bad.clone()), "{bad} should be refused");
+        }
+    }
 
     #[test]
     fn versions_older_than_the_minimum_are_too_old() {

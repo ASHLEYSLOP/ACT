@@ -66,9 +66,11 @@ fn main() {
                     .center()
                     // Only the app's own page may load; links open in the default browser.
                     .on_navigation(|url| {
+                        // Not data: or blob: documents: they couldn't reach the bridge, but they could
+                        // replace ACT's page (audit ACT-B07).
                         let own = url.scheme() == "tauri"
                             || url.host_str() == Some("tauri.localhost")
-                            || matches!(url.scheme(), "about" | "data" | "blob");
+                            || url.scheme() == "about";
                         if !own {
                             system::open_url(url.as_str());
                         }
