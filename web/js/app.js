@@ -52,6 +52,9 @@
     const saved = await ACT.store.readJSON('settings.json', {});
     for (const k of GROUPS) saved[k] = Object.assign({}, settings[k], saved[k] || {});
     settings = Object.assign(settings, saved);
+    // settings.json can be edited by hand; the editor needs a whole number of points.
+    const size = Number(settings.fontSize);
+    settings.fontSize = Number.isFinite(size) ? Math.max(9, Math.min(28, Math.round(size))) : 12;
     ACT.sound.configure(settings.sound);
     ACT.scene.configure(settings.scene);
     applyTheme();
