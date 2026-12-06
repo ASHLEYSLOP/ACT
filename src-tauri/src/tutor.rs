@@ -1,5 +1,5 @@
 //! Talks to Claude through the Claude Code command-line tool, which is signed in to the user's
-//! Claude plan (the same way AIM does). Each tutor reply is one `claude -p` run that resumes the
+//! Claude plan. Each tutor reply is one `claude -p` run that resumes the
 //! track's conversation, streaming its text back to the page.
 
 use crate::{events, store, system};
@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -50,6 +50,16 @@ fn emit(id: &str, kind: &str, mut fields: Value) {
     events::emit(kind, fields);
 }
 
+/// A lock that still works after a thread panicked while holding it.
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A string field of a JSON object, or "".
+fn field<'v>(v: &'v Value, key: &str) -> &'v str {
+    v.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
 // ---------- finding the CLI and signing in ----------
 
 /// Where Claude Code was last found. It's checked again before each use, so a moved or removed CLI is
@@ -57,9 +67,7 @@ fn emit(id: &str, kind: &str, mut fields: Value) {
 static FOUND: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 pub fn find_cli() -> Option<PathBuf> {
-    let mut found = FOUND
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut found = lock(&FOUND);
     if let Some(p) = found.as_ref().filter(|p| system::is_executable(p)) {
         return Some(p.clone());
     }
@@ -206,7 +214,7 @@ pub fn status() -> Value {
     });
     if let Some(signed) = serde_json::from_str::<Value>(&s)
         .ok()
-        .and_then(|o| o.get("loggedIn").and_then(|v| v.as_bool()))
+        .and_then(|o| o.get("loggedIn").and_then(Value::as_bool))
     {
         d["signedIn"] = json!(signed);
     }
@@ -224,7 +232,7 @@ fn is_too_old(version: &str) -> bool {
 pub fn sign_in() -> bool {
     let Some(path) = find_cli() else { return false };
     run_quick(&path, &["auth", "login"], Duration::from_secs(600));
-    status().get("signedIn").and_then(|v| v.as_bool()) == Some(true)
+    status().get("signedIn").and_then(Value::as_bool) == Some(true)
 }
 
 // ---------- replies ----------
@@ -246,15 +254,15 @@ pub fn send(id: String, args: Map<String, Value>) -> Result<(), String> {
 /// Claude Code had already saved (the learner's prompt, finished tool steps) stays in the conversation
 /// (audit question 7, review R10).
 pub fn stop(id: &str) {
-    STOPPED.lock().unwrap().insert(id.to_string());
-    let p = PROCESSES.lock().unwrap().get(id).cloned();
+    lock(&STOPPED).insert(id.to_string());
+    let p = lock(&PROCESSES).get(id).cloned();
     if let Some(p) = p {
         let _ = p.kill();
     }
 }
 
 pub fn stop_all() {
-    let all: Vec<String> = PROCESSES.lock().unwrap().keys().cloned().collect();
+    let all: Vec<String> = lock(&PROCESSES).keys().cloned().collect();
     for id in all {
         stop(&id);
     }
@@ -318,8 +326,8 @@ fn cli_args(a: &Map<String, Value>) -> Vec<String> {
     let effort = arg_str(a, "effort", "");
     let system_prompt = arg_str(a, "system", "");
     let session_id = arg_str(a, "sessionId", "");
-    let resume = a.get("resume").and_then(|v| v.as_bool()).unwrap_or(false);
-    let web = a.get("web").and_then(|v| v.as_bool()).unwrap_or(true);
+    let resume = a.get("resume").and_then(Value::as_bool).unwrap_or(false);
+    let web = a.get("web").and_then(Value::as_bool).unwrap_or(true);
 
     let mut tools: Vec<&str> = LOOKUP_TOOLS.to_vec();
     if web {
@@ -354,7 +362,7 @@ fn cli_args(a: &Map<String, Value>) -> Vec<String> {
         "--disable-slash-commands",
     ]
     .iter()
-    .map(|s| s.to_string())
+    .map(|s| (*s).to_string())
     .collect();
     args.extend([
         "--model".into(),
@@ -391,8 +399,7 @@ fn error_code(text: &str) -> &'static str {
         RegexBuilder::new(pat)
             .case_insensitive(true)
             .build()
-            .map(|r| r.is_match(text))
-            .unwrap_or(false)
+            .is_ok_and(|r| r.is_match(text))
     };
     if matches("No conversation found|session.*not found") {
         "session-missing"
@@ -464,13 +471,10 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
             return;
         }
     };
-    PROCESSES
-        .lock()
-        .unwrap()
-        .insert(id.to_string(), child.clone());
+    lock(&PROCESSES).insert(id.to_string(), child.clone());
     // A Stop pressed before the process started (finding the CLI can take a few seconds) still
     // counts (audit ACT-B12).
-    if STOPPED.lock().unwrap().contains(id) {
+    if lock(&STOPPED).contains(id) {
         let _ = child.kill();
     }
 
@@ -494,154 +498,35 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
         })
     });
 
-    let mut text = String::new();
-    let mut messages = 0;
-    let mut last_emit = Instant::now() - Duration::from_secs(1);
-    let mut tool_name = String::new();
-    let mut tool_json = String::new();
-    let mut result: Option<Result<(), String>> = None;
-    let mut usage = Value::Object(Map::new());
-    let mut model_used = String::new();
-    let mut new_session = session_id.clone();
-
+    let mut reply = Reply::new(id, session_id);
     if let Some(stdout) = child.take_stdout() {
-        // A line that can't be read is skipped and the reading goes on, so Claude Code's output is
+        // A line that isn't JSON is skipped and the reading goes on, so Claude Code's output is
         // always drained and it can't block writing to it (audit ACT-B11).
         for line in BufReader::new(stdout).split(b'\n') {
             let Ok(line) = line else { break };
-            let Ok(obj) = serde_json::from_slice::<Value>(&line) else {
-                continue;
-            };
-            let Some(kind) = obj.get("type").and_then(|v| v.as_str()) else {
-                continue;
-            };
-            if let Some(sid) = obj.get("session_id").and_then(|v| v.as_str()) {
-                if !sid.is_empty() {
-                    new_session = sid.to_string();
-                }
-            }
-            match kind {
-                "stream_event" => {
-                    let Some(ev) = obj.get("event") else { continue };
-                    match ev.get("type").and_then(|v| v.as_str()).unwrap_or("") {
-                        "message_start" => {
-                            messages += 1;
-                            if let Some(m) = ev.pointer("/message/model").and_then(|v| v.as_str()) {
-                                model_used = m.to_string();
-                            }
-                            if messages > 1 && !text.is_empty() && !text.ends_with("\n\n") {
-                                text.push_str(if text.ends_with('\n') { "\n" } else { "\n\n" });
-                            }
-                        }
-                        "content_block_start" => {
-                            let bt = ev
-                                .pointer("/content_block/type")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("");
-                            if bt == "thinking" {
-                                emit(id, "tutor.status", json!({ "status": "thinking" }));
-                            }
-                            if bt == "tool_use" || bt == "server_tool_use" {
-                                tool_name = ev
-                                    .pointer("/content_block/name")
-                                    .and_then(|v| v.as_str())
-                                    .unwrap_or("tool")
-                                    .to_string();
-                                tool_json.clear();
-                            }
-                            if bt == "text" {
-                                emit(id, "tutor.status", json!({ "status": "writing" }));
-                            }
-                        }
-                        "content_block_delta" => {
-                            let Some(delta) = ev.get("delta") else {
-                                continue;
-                            };
-                            match delta.get("type").and_then(|v| v.as_str()).unwrap_or("") {
-                                "text_delta" => {
-                                    text.push_str(
-                                        delta.get("text").and_then(|v| v.as_str()).unwrap_or(""),
-                                    );
-                                    if last_emit.elapsed() > Duration::from_millis(50) {
-                                        last_emit = Instant::now();
-                                        emit(id, "tutor.delta", json!({ "text": text }));
-                                    }
-                                }
-                                "input_json_delta" => tool_json.push_str(
-                                    delta
-                                        .get("partial_json")
-                                        .and_then(|v| v.as_str())
-                                        .unwrap_or(""),
-                                ),
-                                _ => {}
-                            }
-                        }
-                        "content_block_stop" => {
-                            if !tool_name.is_empty() {
-                                let input: Value =
-                                    serde_json::from_str(&tool_json).unwrap_or(Value::Null);
-                                let detail = ["file_path", "pattern", "query", "url"]
-                                    .iter()
-                                    .find_map(|k| input.get(*k).and_then(|v| v.as_str()))
-                                    .unwrap_or("");
-                                emit(
-                                    id,
-                                    "tutor.tool",
-                                    json!({ "name": tool_name, "detail": detail }),
-                                );
-                                tool_name.clear();
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                "result" => {
-                    if let Some(u) = obj.get("usage") {
-                        usage = u.clone();
-                    }
-                    let subtype = obj.get("subtype").and_then(|v| v.as_str()).unwrap_or("");
-                    result = Some(Ok(()));
-                    if obj.get("is_error").and_then(|v| v.as_bool()) == Some(true)
-                        || subtype.starts_with("error")
-                    {
-                        result = Some(Err(obj
-                            .get("result")
-                            .and_then(|v| v.as_str())
-                            .map(String::from)
-                            .or_else(|| {
-                                obj.get("errors").and_then(|v| v.as_array()).map(|a| {
-                                    a.iter()
-                                        .filter_map(|x| x.as_str())
-                                        .collect::<Vec<_>>()
-                                        .join("; ")
-                                })
-                            })
-                            .unwrap_or_else(|| {
-                                format!("Claude Code reported an error ({subtype}).")
-                            })));
-                    }
-                    if text.is_empty() && result == Some(Ok(())) {
-                        if let Some(r) = obj.get("result").and_then(|v| v.as_str()) {
-                            text = r.to_string();
-                        }
-                    }
-                }
-                _ => {}
-            }
+            reply.take(&line);
         }
     }
     let status = child.wait();
-    PROCESSES.lock().unwrap().remove(id);
-    let was_stopped = STOPPED.lock().unwrap().remove(id);
+    lock(&PROCESSES).remove(id);
+    let was_stopped = lock(&STOPPED).remove(id);
     let err_string = stderr_reader
         .and_then(|t| t.join().ok())
         .unwrap_or_default();
+    let Reply {
+        text,
+        result,
+        usage,
+        model,
+        session,
+        ..
+    } = reply;
 
     if was_stopped {
         emit(
             id,
             "tutor.done",
-            json!({ "text": text, "stopped": true, "sessionId": new_session, "model": model_used }),
+            json!({ "text": text, "stopped": true, "sessionId": session, "model": model }),
         );
         return;
     }
@@ -654,8 +539,164 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
     emit(
         id,
         "tutor.done",
-        json!({ "text": text, "sessionId": new_session, "model": model_used, "usage": usage }),
+        json!({ "text": text, "sessionId": session, "model": model, "usage": usage }),
     );
+}
+
+/// What one reply has streamed so far, read a line at a time from Claude Code's `stream-json` output.
+struct Reply<'a> {
+    id: &'a str,
+    text: String,
+    messages: u32,
+    last_emit: Option<Instant>,
+    tool_name: String,
+    tool_json: String,
+    result: Option<Result<(), String>>,
+    usage: Value,
+    model: String,
+    session: String,
+}
+
+impl<'a> Reply<'a> {
+    fn new(id: &'a str, session: String) -> Self {
+        Reply {
+            id,
+            text: String::new(),
+            messages: 0,
+            last_emit: None,
+            tool_name: String::new(),
+            tool_json: String::new(),
+            result: None,
+            usage: Value::Object(Map::new()),
+            model: String::new(),
+            session,
+        }
+    }
+
+    /// One line of output. A line that isn't JSON, or isn't a kind the tutor uses, changes nothing.
+    fn take(&mut self, line: &[u8]) {
+        let Ok(obj) = serde_json::from_slice::<Value>(line) else {
+            return;
+        };
+        let Some(kind) = obj.get("type").and_then(Value::as_str) else {
+            return;
+        };
+        let sid = field(&obj, "session_id");
+        if !sid.is_empty() {
+            self.session = sid.to_string();
+        }
+        match kind {
+            "stream_event" => {
+                if let Some(ev) = obj.get("event") {
+                    self.stream_event(ev);
+                }
+            }
+            "result" => self.finished(&obj),
+            _ => {}
+        }
+    }
+
+    /// The reply as it's written: its text, what it's doing, and the tools it uses.
+    fn stream_event(&mut self, ev: &Value) {
+        let id = self.id;
+        match field(ev, "type") {
+            "message_start" => {
+                self.messages += 1;
+                if let Some(m) = ev.pointer("/message/model").and_then(Value::as_str) {
+                    self.model = m.to_string();
+                }
+                // Each message after a tool step starts a new paragraph.
+                let text = &mut self.text;
+                if self.messages > 1 && !text.is_empty() && !text.ends_with("\n\n") {
+                    text.push_str(if text.ends_with('\n') { "\n" } else { "\n\n" });
+                }
+            }
+            "content_block_start" => {
+                let block = ev.get("content_block").unwrap_or(&Value::Null);
+                match field(block, "type") {
+                    "thinking" => emit(id, "tutor.status", json!({ "status": "thinking" })),
+                    "text" => emit(id, "tutor.status", json!({ "status": "writing" })),
+                    "tool_use" | "server_tool_use" => {
+                        self.tool_name = block
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or("tool")
+                            .to_string();
+                        self.tool_json.clear();
+                    }
+                    _ => {}
+                }
+            }
+            "content_block_delta" => {
+                let Some(delta) = ev.get("delta") else {
+                    return;
+                };
+                match field(delta, "type") {
+                    "text_delta" => {
+                        self.text.push_str(field(delta, "text"));
+                        // The page gets the text at most 20 times a second.
+                        if self
+                            .last_emit
+                            .is_none_or(|t| t.elapsed() > Duration::from_millis(50))
+                        {
+                            self.last_emit = Some(Instant::now());
+                            emit(id, "tutor.delta", json!({ "text": self.text }));
+                        }
+                    }
+                    "input_json_delta" => self.tool_json.push_str(field(delta, "partial_json")),
+                    _ => {}
+                }
+            }
+            "content_block_stop" if !self.tool_name.is_empty() => {
+                let input: Value = serde_json::from_str(&self.tool_json).unwrap_or(Value::Null);
+                let detail = ["file_path", "pattern", "query", "url"]
+                    .iter()
+                    .map(|k| field(&input, k))
+                    .find(|d| !d.is_empty())
+                    .unwrap_or("");
+                emit(
+                    id,
+                    "tutor.tool",
+                    json!({ "name": self.tool_name, "detail": detail }),
+                );
+                self.tool_name.clear();
+            }
+            _ => {}
+        }
+    }
+
+    /// The run's last line: whether it worked, what it used, and the whole text if none was streamed.
+    fn finished(&mut self, obj: &Value) {
+        if let Some(u) = obj.get("usage") {
+            self.usage = u.clone();
+        }
+        let subtype = field(obj, "subtype");
+        if obj.get("is_error").and_then(Value::as_bool) == Some(true)
+            || subtype.starts_with("error")
+        {
+            let said = obj
+                .get("result")
+                .and_then(Value::as_str)
+                .map(String::from)
+                .or_else(|| {
+                    obj.get("errors").and_then(Value::as_array).map(|a| {
+                        a.iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join("; ")
+                    })
+                });
+            self.result =
+                Some(Err(said.unwrap_or_else(|| {
+                    format!("Claude Code reported an error ({subtype}).")
+                })));
+        } else {
+            self.result = Some(Ok(()));
+            if self.text.is_empty() {
+                self.text = field(obj, "result").to_string();
+            }
+        }
+    }
 }
 
 // Characterization tests: they pin what the code does today (December 2026), not what it should do.
@@ -804,6 +845,54 @@ mod tests {
             error_code("Request 15290 failed"),
             "",
             "529 only as a number of its own"
+        );
+    }
+
+    #[test]
+    fn a_reply_is_read_from_the_stream() {
+        let mut r = Reply::new("t", "old".into());
+        for line in [
+            r#"{"type":"system","subtype":"init","session_id":"new"}"#,
+            "not JSON",
+            r#"{"no":"type"}"#,
+            r#"{"type":"stream_event","event":{"type":"message_start","message":{"model":"claude-opus-5-5"}}}"#,
+            r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Let me "}}}"#,
+            r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"look."}}}"#,
+            r#"{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","name":"Read"}}}"#,
+            r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\"file_path\":"}}}"#,
+            r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"\"main.c\"}"}}}"#,
+            r#"{"type":"stream_event","event":{"type":"content_block_stop"}}"#,
+            r#"{"type":"stream_event","event":{"type":"message_start","message":{"model":"claude-opus-5-5"}}}"#,
+            r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Found it."}}}"#,
+            r#"{"type":"result","subtype":"success","result":"Found it.","usage":{"output_tokens":9}}"#,
+        ] {
+            r.take(line.as_bytes());
+        }
+        assert_eq!(r.text, "Let me look.\n\nFound it.");
+        assert_eq!(r.session, "new");
+        assert_eq!(r.model, "claude-opus-5-5");
+        assert_eq!(r.result, Some(Ok(())));
+        assert_eq!(r.usage["output_tokens"], 9);
+        assert!(r.tool_name.is_empty(), "the tool step was finished");
+
+        // Nothing streamed: the closing line has the whole text.
+        let mut r = Reply::new("t", String::new());
+        r.take(br#"{"type":"result","subtype":"success","result":"All of it."}"#);
+        assert_eq!(r.text, "All of it.");
+
+        // An error: Claude Code's own words, or its list of errors, or what kind of error it was.
+        let mut r = Reply::new("t", String::new());
+        r.take(br#"{"type":"result","subtype":"success","is_error":true,"result":"Prompt is too long"}"#);
+        assert_eq!(r.result, Some(Err("Prompt is too long".into())));
+        assert!(r.text.is_empty(), "an error's words aren't the reply");
+        r.take(br#"{"type":"result","subtype":"error_max_turns","errors":["a","b"]}"#);
+        assert_eq!(r.result, Some(Err("a; b".into())));
+        r.take(br#"{"type":"result","subtype":"error_during_execution"}"#);
+        assert_eq!(
+            r.result,
+            Some(Err(
+                "Claude Code reported an error (error_during_execution).".into()
+            ))
         );
     }
 

@@ -34,7 +34,7 @@ static QUITTING: AtomicBool = AtomicBool::new(false);
 static QUIT_HELD: AtomicBool = AtomicBool::new(false);
 static QUIT_ATTEMPT: AtomicU64 = AtomicU64::new(0);
 
-fn main() {
+fn main() -> tauri::Result<()> {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(
@@ -98,8 +98,7 @@ fn main() {
             keep_running_in_background(&window);
             Ok(())
         })
-        .build(tauri::generate_context!())
-        .expect("ACT couldn't start");
+        .build(tauri::generate_context!())?;
 
     app.run(|app, event| match event {
         #[cfg(target_os = "macos")]
@@ -117,6 +116,7 @@ fn main() {
         }
         _ => {}
     });
+    Ok(())
 }
 
 /// Quitting: let the page save open files first, with a short safety timeout.
@@ -196,7 +196,7 @@ mod quit_event {
         }
     );
 
-    /// Called once the app has finished launching (AppKit puts in its own handler before that).
+    /// Called once the app has finished launching (`AppKit` puts in its own handler before that).
     pub fn install(app: &AppHandle) {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
@@ -225,13 +225,13 @@ fn set_window_color(window: &WebviewWindow, theme: Theme) {
     let _ = window.set_background_color(Some(color));
 }
 
-/// WKWebView slows timers in windows that aren't in front; ACT's typing and idle chatter need them.
+/// `WKWebView` slows timers in windows that aren't in front; ACT's typing and idle chatter need them.
 fn keep_running_in_background(window: &WebviewWindow) {
     #[cfg(target_os = "macos")]
     let _ = window.with_webview(|wv| unsafe {
         use objc2::msg_send;
         use objc2::runtime::AnyObject;
-        let view = wv.inner() as *mut AnyObject;
+        let view = wv.inner().cast::<AnyObject>();
         if view.is_null() {
             return;
         }
@@ -240,6 +240,9 @@ fn keep_running_in_background(window: &WebviewWindow) {
             return;
         }
         let prefs: *mut AnyObject = msg_send![&*config, preferences];
+        if prefs.is_null() {
+            return;
+        }
         let responds: bool =
             msg_send![&*prefs, respondsToSelector: objc2::sel!(setInactiveSchedulingPolicy:)];
         if responds {
@@ -251,6 +254,10 @@ fn keep_running_in_background(window: &WebviewWindow) {
     let _ = window;
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "the whole menu bar, an item a line, in the order it's shown"
+)]
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let item =
         |id: &str, title: &str, accel: Option<&str>| MenuItem::with_id(app, id, title, true, accel);

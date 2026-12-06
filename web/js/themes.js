@@ -1,5 +1,6 @@
-// Color themes (Preferences > Appearance > Colors): ACT's own VS Code look, plus AIM's seven themes with
-// AIM's exact colors. Every theme has a light and a dark version and follows the Mac's light or dark mode.
+// Color themes (Preferences > Appearance > Colors): ACT's own VS Code look, plus the seven themes of AIM
+// (Ashley's Interview Manager, another of Ashley's apps) with AIM's exact colors. Every theme has a light and
+// a dark version and follows the Mac's light or dark mode.
 // A theme recolors the whole app, the code editor included; syntax colors stay VS Code's.
 (function (ACT) {
   const LIST = [

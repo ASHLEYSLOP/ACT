@@ -2,3 +2,7 @@
 # advisories for the crates ACT is built with, on the platforms it's built for.
 [graph]
 targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc"]
+
+# A crate version its authors withdrew (yanked) fails the check too: there's always a reason, usually a bug.
+[advisories]
+yanked = "deny"

@@ -1,5 +1,6 @@
-// App icons to pick in Preferences: "ACT" in the same hand-drawn pixel letters as AIM's icons (the A is AIM's,
-// the C and T were drawn to match), in AIM's eight colour pairs, each with a shadow or an outline.
+// App icons to pick in Preferences: "ACT" in the same hand-drawn pixel letters as the icons of AIM (Ashley's
+// Interview Manager, another of Ashley's apps). The A is AIM's and the C and T were drawn to match. They come
+// in AIM's eight colour pairs, each with a shadow or an outline.
 // ACT ships with purple and yellow, outlined (SHIPPED). "Original" is ACT's first icon, the blue one.
 (function (ACT) {
   const N = 56;

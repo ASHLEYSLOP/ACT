@@ -21,7 +21,7 @@ pub fn resources() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// ACT_DEV or a self-test script: page logs go to the terminal.
+/// `ACT_DEV` or a self-test script: page logs go to the terminal.
 pub fn dev_mode() -> bool {
     std::env::var_os("ACT_DEV").is_some() || std::env::var_os("ACT_SELFTEST").is_some()
 }
@@ -73,8 +73,7 @@ pub fn is_executable(path: &Path) -> bool {
     {
         use std::os::unix::fs::PermissionsExt;
         path.metadata()
-            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-            .unwrap_or(false)
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
     }
     #[cfg(not(unix))]
     {

@@ -1,5 +1,5 @@
 //! The app icon picked in Preferences (none = the icon the app ships with, the purple and yellow
-//! pixel "ACT"). Like AIM, it's kept in the data folder and put back on the app each time it
+//! pixel "ACT"). It's kept in the data folder and put back on the app each time it
 //! opens, since installing an update brings back the shipped icon.
 
 use crate::{store, system};
@@ -70,9 +70,7 @@ mod platform {
     }
 
     pub fn bundle_has_custom_icon() -> bool {
-        bundle_path()
-            .map(|p| p.join("Icon\r").exists())
-            .unwrap_or(true)
+        bundle_path().is_none_or(|p| p.join("Icon\r").exists())
     }
 
     pub fn set_icon(png: Option<&[u8]>, finder: bool) -> bool {

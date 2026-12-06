@@ -1,4 +1,4 @@
-//! ACT's data folder: ~/Library/Application Support/ACT on a Mac (%APPDATA%\ACT on Windows; ACT_DATA_DIR
+//! ACT's data folder: ~/Library/Application Support/ACT on a Mac (%APPDATA%\ACT on Windows; `ACT_DATA_DIR`
 //! points tests at another folder). Everything the learner makes is here:
 //!   settings.json                       preferences: name and avatar, the tutor's model and effort, skill
 //!                                       level, colors, sounds, editor and terminal options, last course
@@ -10,7 +10,7 @@
 //!   tutor/knowledge/                    reference library copied from the app on every launch
 //!   builds/                             compiler output
 //!   app-icon.png                        the app icon picked in Preferences
-//! Three more places hold ACT's things, written by others and not moved by ACT_DATA_DIR (audit
+//! Three more places hold ACT's things, written by others and not moved by `ACT_DATA_DIR` (audit
 //! ACT-B14):
 //!   ~/Library/Application Support/local.act.codetutor/.window-state.json   the window's size and place
 //!                                       (Tauri's window-state plugin, under the bundle id)
@@ -177,8 +177,8 @@ pub fn list(path: &str) -> Vec<String> {
         return vec![];
     };
     let mut names: Vec<String> = entries
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().map(|t| !t.is_dir()).unwrap_or(false))
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| !t.is_dir()))
         .filter_map(|e| e.file_name().to_str().map(String::from))
         .filter(|n| !n.starts_with('.') && !n.ends_with(".act-tmp"))
         .collect();

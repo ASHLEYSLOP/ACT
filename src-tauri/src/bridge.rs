@@ -15,6 +15,10 @@ pub async fn bridge(app: AppHandle, cmd: String, args: Value) -> Result<Value, S
         .map_err(|e| e.to_string())?
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "every command the page can send, in one list"
+)]
 fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, String> {
     let s = |key: &str| -> Result<String, String> {
         a.get(key)
@@ -31,9 +35,7 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
     match cmd {
         // Files in the data folder (paths are relative to it).
         // null when the file doesn't exist; an error when it can't be read or isn't text.
-        "store.read" => Ok(store::read(&s("path")?)?
-            .map(Value::from)
-            .unwrap_or(Value::Null)),
+        "store.read" => Ok(store::read(&s("path")?)?.map_or(Value::Null, Value::from)),
         "store.write" => {
             store::write(&s("path")?, &s("text")?)?;
             Ok(json!(true))
@@ -95,7 +97,7 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
             system::open_url(&s("url")?);
             Ok(json!(true))
         }
-        // The version in src-tauri/Cargo.toml, e.g. "0.7.0".
+        // The version in src-tauri/Cargo.toml, e.g. "0.10.0".
         "app.version" => Ok(json!(app.package_info().version.to_string())),
         "app.setTitle" => {
             if let Some(w) = app.get_webview_window("main") {
@@ -104,8 +106,8 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
             Ok(json!(true))
         }
         "app.setIcon" => {
-            let save = a.get("save").and_then(|v| v.as_bool()).unwrap_or(false);
-            let png = if a.get("original").and_then(|v| v.as_bool()) == Some(true) {
+            let save = a.get("save").and_then(Value::as_bool).unwrap_or(false);
+            let png = if a.get("original").and_then(Value::as_bool) == Some(true) {
                 Some(appicon::original_bytes().ok_or("The original icon is missing")?)
             } else {
                 let b64 = opt("png");
@@ -115,15 +117,13 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
                     Some(
                         base64::engine::general_purpose::STANDARD
                             .decode(b64)
-                            .map_err(|_| "Bad icon".to_string())?,
+                            .map_err(|_not_base64| "Bad icon".to_string())?,
                     )
                 }
             };
             Ok(json!(appicon::show(app, png, save)?))
         }
-        "app.originalIcon" => Ok(appicon::original_base64()
-            .map(Value::from)
-            .unwrap_or(Value::Null)),
+        "app.originalIcon" => Ok(appicon::original_base64().map_or(Value::Null, Value::from)),
         // Preferences > Choose Avatar: a picture file, returned as a data URL (null if cancelled).
         "app.pickImage" => {
             let picked = app

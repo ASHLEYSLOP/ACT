@@ -27,7 +27,8 @@ fi
 
 echo "== Rust: format and lints"
 (cd src-tauri && cargo fmt --check)
-(cd src-tauri && cargo clippy --all-targets --quiet)
+# Any Clippy warning fails the check (audit ACT-B17).
+(cd src-tauri && cargo clippy --all-targets --locked --quiet -- -D warnings)
 
 echo "== JavaScript and CSS: format and lints (Biome)"
 biome check
@@ -41,7 +42,7 @@ ruff format --check tools
 ruff check tools
 
 echo "== Tests: Rust unit tests, then the JavaScript characterization tests"
-(cd src-tauri && cargo test --quiet)
+(cd src-tauri && cargo test --locked --quiet)
 tools/test_js.sh
 
 if [ -n "${APP:-}" ]; then

@@ -1,5 +1,5 @@
 //! Builds and runs the learner's C and C++ programs with clang. Programs run attached to a
-//! pseudo-terminal (a real terminal on a Mac, ConPTY on Windows), so they behave as in VS Code's
+//! pseudo-terminal (a real terminal on a Mac, `ConPTY` on Windows), so they behave as in VS Code's
 //! terminal: output appears line by line, and typed input is echoed.
 
 use crate::{events, store, system};
@@ -152,17 +152,17 @@ pub fn start(
 
     let lang = lang.to_string();
     let then_run = mode == "run";
-    thread::spawn(move || build(id, clang, lang, src, sources, exe, then_run));
+    thread::spawn(move || build(id, &clang, &lang, &src, &sources, &exe, then_run));
     Ok(id)
 }
 
 fn build(
     id: u64,
-    clang: PathBuf,
-    lang: String,
-    dir: PathBuf,
-    sources: Vec<String>,
-    exe: PathBuf,
+    clang: &Path,
+    lang: &str,
+    dir: &Path,
+    sources: &[String],
+    exe: &Path,
     then_run: bool,
 ) {
     if sources.is_empty() {
@@ -204,7 +204,7 @@ fn build(
     if lang == "cpp" {
         args.push("-lc++".into());
     }
-    let out = match Command::new(&clang).args(&args).current_dir(&dir).output() {
+    let out = match Command::new(clang).args(&args).current_dir(dir).output() {
         Ok(o) => o,
         Err(e) => {
             emit(
@@ -253,12 +253,17 @@ fn emit_stopped(id: u64) {
     );
 }
 
-/// clang's "file:line:col: error: message" lines.
+/// clang's `file:line:col: error: message` lines.
 pub fn parse_diagnostics(text: &str) -> Vec<Value> {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| {
-        Regex::new(r"(?m)^(.+?):(\d+):(\d+): (fatal error|error|warning|note): (.*)$").unwrap()
-    });
+    static RE: OnceLock<Option<Regex>> = OnceLock::new();
+    let Some(re) = RE
+        .get_or_init(|| {
+            Regex::new(r"(?m)^(.+?):(\d+):(\d+): (fatal error|error|warning|note): (.*)$").ok()
+        })
+        .as_ref()
+    else {
+        return vec![];
+    };
     re.captures_iter(text)
         .map(|c| {
             let file = Path::new(&c[1]).file_name().and_then(|n| n.to_str()).unwrap_or(&c[1]).to_string();
@@ -271,22 +276,11 @@ pub fn parse_diagnostics(text: &str) -> Vec<Value> {
         .collect()
 }
 
-fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
-    let fail = |msg: String| {
-        emit(id, "run.out", json!({ "text": msg }));
-        emit(id, "run.exit", json!({ "code": -1, "phase": "run" }));
-    };
-    let pair = match native_pty_system().openpty(PtySize {
-        rows: 40,
-        cols: 120,
-        pixel_width: 0,
-        pixel_height: 0,
-    }) {
-        Ok(p) => p,
-        Err(_) => return fail("Couldn't open a terminal for the program.\n".into()),
-    };
-    let mut cmd = CommandBuilder::new(&exe);
-    cmd.cwd(&cwd);
+/// The learner's program, started in its lesson folder without what ACT keeps from programs, in a plain
+/// terminal, with a locale.
+fn program_command(exe: &Path, cwd: &Path) -> CommandBuilder {
+    let mut cmd = CommandBuilder::new(exe);
+    cmd.cwd(cwd);
     for (key, _) in std::env::vars() {
         if hidden_from_programs(&key) {
             cmd.env_remove(key);
@@ -299,7 +293,24 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
     if std::env::var_os("LANG").is_none() {
         cmd.env("LANG", "en_US.UTF-8");
     }
-    let mut child = match pair.slave.spawn_command(cmd) {
+    cmd
+}
+
+fn launch(id: u64, exe: &Path, cwd: &Path) {
+    let fail = |msg: String| {
+        emit(id, "run.out", json!({ "text": msg }));
+        emit(id, "run.exit", json!({ "code": -1, "phase": "run" }));
+    };
+    let size = PtySize {
+        rows: 40,
+        cols: 120,
+        pixel_width: 0,
+        pixel_height: 0,
+    };
+    let Ok(pair) = native_pty_system().openpty(size) else {
+        return fail("Couldn't open a terminal for the program.\n".into());
+    };
+    let mut child = match pair.slave.spawn_command(program_command(exe, cwd)) {
         Ok(c) => c,
         Err(e) => return fail(format!("Couldn't start the program: {e}\n")),
     };
@@ -371,7 +382,7 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
                     info["code"] = json!(128 + num);
                     info["signal"] = json!(signal_name(num, name));
                 }
-                None => info["code"] = json!(st.exit_code() as i64),
+                None => info["code"] = json!(i64::from(st.exit_code())),
             },
             Err(_) => info["code"] = json!(-1),
         }
@@ -576,7 +587,14 @@ fn wait_for_exit(pid: u32) {
         // SAFETY: waitid only writes into `info`, which lives for the call. WNOWAIT leaves the
         // program to be reaped by child.wait().
         let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-        let r = unsafe { libc::waitid(libc::P_PID, id, &mut info, libc::WEXITED | libc::WNOWAIT) };
+        let r = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                id,
+                &raw mut info,
+                libc::WEXITED | libc::WNOWAIT,
+            )
+        };
         if r == 0 || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
             return;
         }
@@ -587,7 +605,7 @@ fn wait_for_exit(pid: u32) {
 fn wait_for_exit(_pid: u32) {}
 
 /// Kills a program and every process it started. It leads its own process group because portable-pty
-/// calls setsid() before starting it; if that ever changed, this would quietly kill nothing.
+/// calls `setsid()` before starting it; if that ever changed, this would quietly kill nothing.
 #[cfg(unix)]
 fn kill_group(pid: u32) {
     if let Ok(pid) = libc::pid_t::try_from(pid) {
@@ -637,7 +655,7 @@ mod tests {
         }
     }
 
-    /// Feeds the reads to take_text one by one, as the output thread does, and returns what was sent.
+    /// Feeds the reads to `take_text` one by one, as the output thread does, and returns what was sent.
     fn decode(reads: &[&[u8]]) -> Vec<String> {
         let mut pending = Vec::new();
         reads
