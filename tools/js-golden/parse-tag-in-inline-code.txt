@@ -1,16 +1,6 @@
 [
  {
   "type": "md",
-  "text": "To run code, the tutor writes `"
- },
- {
-  "type": "action",
-  "action": {
-   "type": "run"
-  }
- },
- {
-  "type": "md",
-  "text": "` in its reply."
+  "text": "To run code, the tutor writes `<act:run/>` in its reply."
  }
 ]

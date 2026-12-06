@@ -81,10 +81,18 @@
         });
       }
     }
+    // Inline code spans (`like this`, or ``with ` inside``): markup quoted in them is shown, not acted on.
+    const codeRanges = [];
+    const spanRe = /(?<!`)(`+)(?!`)[\s\S]*?[^`]\1(?!`)/g;
+    while ((m = spanRe.exec(src))) {
+      const at = m.index;
+      if (!fenceRanges.some(([a, b]) => at >= a && at < b)) codeRanges.push([at, at + m[0].length]);
+    }
+    const quoted = (at) => fenceRanges.concat(codeRanges).some(([a, b]) => at >= a && at < b);
     const tagRe = /<act:([\w-]+)((?:\s+[\w-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'\/>]+))*)\s*\/?>(?:\s*<\/act:\1>)?/g;
     while ((m = tagRe.exec(src))) {
       const at = m.index;
-      if (fenceRanges.some(([a, b]) => at >= a && at < b)) continue;
+      if (quoted(at)) continue;
       const attrs = parseAttrs(m[2]);
       found.push({ index: at, length: m[0].length, action: Object.assign({ type: m[1].toLowerCase() }, attrs) });
     }
