@@ -211,12 +211,16 @@ fn cli_args(a: &Map<String, Value>) -> Vec<String> {
         tools.extend(WEB_TOOLS);
     }
     let tools = tools.join(",");
+    // Isolation: --restricted ignores every settings file (so nothing planted in the tutor's folder
+    // applies) and keeps the file tools inside the tutor's folder; --safe-mode skips CLAUDE.md, hooks,
+    // skills and plugins; --strict-mcp-config skips MCP servers. Needs Claude Code 2.1.248 or later.
     let mut args: Vec<String> = [
         "-p",
         "--output-format",
         "stream-json",
         "--verbose",
         "--include-partial-messages",
+        "--restricted",
         "--safe-mode",
         "--strict-mcp-config",
         "--disable-slash-commands",
@@ -511,12 +515,13 @@ mod tests {
         cli_args(v.as_object().unwrap())
     }
 
-    const FLAGS: [&str; 8] = [
+    const FLAGS: [&str; 9] = [
         "-p",
         "--output-format",
         "stream-json",
         "--verbose",
         "--include-partial-messages",
+        "--restricted",
         "--safe-mode",
         "--strict-mcp-config",
         "--disable-slash-commands",
