@@ -866,7 +866,9 @@
     msg.text = ev.text || msg.text;
     msg.model = ev.model || b.model;
     // The picker learns which version an alias means from replies, but only from a model of that
-    // family: Claude Code can fall back to another model for a reply (audit ACT-B15).
+    // family: Claude Code can fall back to another model for a reply (audit ACT-B15). It shows that exact
+    // version ("Opus 5.5"), the last one a reply used, even after the alias moves on, until the next reply
+    // (Ashley's decision, audit ACT-F26).
     if (ev.model && ev.model.startsWith(`claude-${b.model}-`) && resolved[b.model] !== ev.model) {
       resolved[b.model] = ev.model;
       labelModels();
