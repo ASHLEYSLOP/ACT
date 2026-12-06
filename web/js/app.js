@@ -618,10 +618,12 @@
     });
   }
 
-  // Everything waiting to be saved, now. Returns whether the lesson's files were all saved.
+  // Everything waiting to be saved, now: the lesson's files, the chat, and replies that finished in the
+  // background (review LB12). Returns whether the lesson's files were all saved.
   async function flush() {
     const ok = await saveNow();
     await flushChat();
+    await ACT.chat.flushAway();
     return ok;
   }
 
@@ -780,13 +782,17 @@
 
   // ---------- running ----------
 
+  // Builds and runs the open lesson. opts.lesson: run only if that lesson is still open once its files
+  // are saved; returns false if it isn't (review LB08).
   async function run(mode, opts) {
+    opts = opts || {};
     if (!trackId) return;
     if (!TRACKS[trackId].runnable) {
-      if (!(opts && opts.fromTutor)) ACT.output.show('console');
+      if (!opts.fromTutor) ACT.output.show('console');
       return;
     }
     await saveNow();
+    if (opts.lesson && opts.lesson !== lessonId) return false;
     const gen = ACT.output.begin(mode);
     try {
       const id = await ACT.native.call('run.start', {

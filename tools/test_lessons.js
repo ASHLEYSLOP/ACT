@@ -4,7 +4,9 @@
 // request (ACT-F11). A reply keeps its web-lookup hold in the background (review LB01), isn't lost
 // when it finishes as you leave or re-enter its course (LB03, LB04), and a tutor lesson switch that
 // doesn't happen can't put code into the open lesson (LB05). The tutor's Main.c is the lesson's main.c
-// (LB06).
+// (LB06). A reply picked up again shows what it had written (LB13); saving everything waits for
+// background replies (LB12); the tutor's run and detours belong to the reply's lesson (LB08, LB09); and
+// what waits for the tutor isn't stuck behind a failed request, nor can Retry let a second send in (LB11).
 (async () => {
   const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -18,14 +20,21 @@
   };
   const check = (name, ok, detail) => log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : `: ${detail}`}`);
 
-  // A fake tutor: lesson introductions are answered at once; other messages wait for reply().
+  // A fake tutor: lesson introductions are answered at once; other messages wait for reply(). With
+  // failNext, the next message fails to start, before tutor.send has answered.
   const sends = [];
   const held = [];
   let runs = 0;
+  let failNext = false;
   ACT.native.call = ((real) => (cmd, args) => {
     if (cmd === 'run.start') runs++;
     if (cmd !== 'tutor.send') return real(cmd, args);
     sends.push(args.prompt);
+    if (failNext) {
+      failNext = false;
+      ACT.native.receive({ kind: 'tutor.error', id: args.id, message: "Couldn't start Claude Code" });
+      return Promise.resolve(true);
+    }
     if (/for the first time/.test(args.prompt))
       setTimeout(
         () => ACT.native.receive({ kind: 'tutor.done', id: args.id, text: 'Hello!', model: 'claude-opus-5-5' }),
@@ -132,20 +141,32 @@
   check('lesson 2 is still untouched', (await disk('c-02')) === '// LESSON 2 WORK\n', await disk('c-02'));
 
   // 4. A second switch while the first is still loading can't save one lesson's code into another
-  //    (ACT-F05). Lesson 3's folder answers slowly.
+  //    (ACT-F05). Lesson 3's folder answers slowly; what you type meanwhile is lesson 1's (LB07).
   const list = ACT.store.list;
   ACT.store.list = async (path) => {
     if (path.endsWith('/c-03')) await wait(600);
     return list(path);
   };
   ACT.app.switchLesson('c-03');
-  await wait(150);
+  await wait(50);
+  setCode('// TYPED_DURING_THE_LOAD\n');
+  await wait(100);
   await ACT.app.switchLesson('c-04');
   await wait(800);
   ACT.store.list = list;
   check('the second switch wins', ACT.app.currentLessonId() === 'c-04', ACT.app.currentLessonId());
   const c3 = await disk('c-03');
-  check("lesson 1's code is not saved into lesson 3", !c3 || !/FIX_FOR_LESSON_1/.test(c3), c3);
+  check(
+    'what you typed during the load is not saved into lesson 3',
+    !c3 || !/FIX_FOR_LESSON_1|TYPED_DURING_THE_LOAD/.test(c3),
+    c3,
+  );
+  check(
+    'it is saved into lesson 1, where you typed it',
+    (await disk('c-01')) === '// TYPED_DURING_THE_LOAD\n',
+    await disk('c-01'),
+  );
+  check("the editor holds lesson 4's file", editorCode() === (await disk('c-04')), editorCode());
   check('the abandoned switch does not count lesson 3 as started', !ACT.app.trackState().started['c-03'], 'started');
   await idle();
 
@@ -309,5 +330,103 @@
   const dlg = document.querySelector('.ui-dialog')?.innerText || '';
   check('New File refuses MAIN.C', /main\.c already exists/.test(dlg), dlg || 'no dialog');
   document.querySelector('.ui-dialog [data-v="ok"]')?.click();
+  await wait(300);
+
+  // 12. A reply picked up again shows what the tutor had already written (LB13).
+  ACT.chat.send('Tell me more');
+  await wait(200);
+  ACT.native.receive({ kind: 'tutor.delta', id: held[0], text: 'PARTIAL_SO_FAR and' });
+  await goHome();
+  await openCourse();
+  await until(() => ACT.app.currentLessonId() === 'c-04');
+  await wait(300);
+  const chatText = () => document.querySelector('#chat .chat-list').innerText;
+  check('a reply picked up again shows what it had written', /PARTIAL_SO_FAR/.test(chatText()), chatText().slice(-300));
+  reply('PARTIAL_SO_FAR and done.');
+  await idle();
+
+  // 13. Saving everything (as quitting does) waits for a reply that finished in the background to be
+  //     saved into its course's chat (LB12). That chat is slow to write.
+  ACT.chat.send('Background save');
+  await wait(200);
+  await goHome();
+  const fastJSON = ACT.store.writeJSON;
+  ACT.store.writeJSON = async (path, obj) => {
+    if (path === 'tracks/c/chat.json') await wait(500);
+    return fastJSON(path, obj);
+  };
+  reply('SAVED_BEFORE_QUIT');
+  await wait(50);
+  await ACT.app.flush();
+  ACT.store.writeJSON = fastJSON;
+  check('saving everything waits for background replies', /SAVED_BEFORE_QUIT/.test(await chatOnDisk()), 'not saved');
+  await openCourse();
+  await until(() => ACT.app.currentLessonId() === 'c-04');
+  await idle();
+  await wait(300);
+
+  // 14. The tutor's run builds the reply's lesson only: if you switch lessons while its code is being
+  //     saved, nothing runs (LB08). Lesson 4's files are slow to write, and lesson 5's list to load.
+  ACT.chat.send('Run it');
+  await wait(200);
+  const fastWrite = ACT.store.write;
+  ACT.store.write = async (path, text) => {
+    if (path.includes('/c-04/')) await wait(400);
+    return fastWrite(path, text);
+  };
+  const fastList = ACT.store.list;
+  ACT.store.list = async (path) => {
+    if (path.endsWith('/c-05')) await wait(150);
+    return fastList(path);
+  };
+  const runsSwitch = runs;
+  const switching = ACT.app.switchLesson('c-05');
+  reply(code('// RUN_ME'));
+  await switching;
+  await wait(800);
+  ACT.store.write = fastWrite;
+  ACT.store.list = fastList;
+  await idle();
+  await wait(300);
+  check("the tutor's run doesn't run the lesson you switched to", runs === runsSwitch, `${runs - runsSwitch} runs`);
+  const runCard = [...document.querySelectorAll('.msg.tutor')].find((m) => /RUN_ME/.test(m.textContent));
+  check('its chip says it did not run', runCard && /Not run/.test(runCard.textContent), runCard?.innerText);
+  check('its code went into lesson 4', /RUN_ME/.test(await disk('c-04')), await disk('c-04'));
+
+  // 15. A detour suggested by a reply asked in lesson 5 goes after lesson 5, though you've moved on (LB09).
+  ACT.chat.send('I need more practice');
+  await wait(200);
+  await ACT.app.switchLesson('c-04');
+  reply('Let us practice. <act:add-lesson title="Loop drills" goals="loops"/>');
+  await wait(500);
+  await idle();
+  const detour = ACT.app.trackState().added.find((a) => a.title === 'Loop drills');
+  check('the detour goes after the lesson it was asked in', detour?.after === 'c-05', JSON.stringify(detour));
+
+  // 16. A request that fails before send() has finished still lets what waits for the tutor go (LB11).
+  failNext = true;
+  let freed = false;
+  const failing = ACT.chat.send('FAIL_FAST');
+  ACT.chat.whenFree(() => {
+    freed = true;
+  });
+  await failing;
+  await wait(200);
+  check('what waited for the tutor goes after a failed request', freed, 'still waiting');
+  //     Retry is claimed like a send: with the skill level changed since, it saves first, and a send
+  //     meanwhile is refused.
+  await ACT.app.saveSettings({ skill: 'intermediate' });
+  const sendsRetry = sends.length;
+  document.querySelector('.msg.error [data-do="retry"]').click();
+  const sneaked = await ACT.chat.send('Sneaking in');
+  await wait(300);
+  check(
+    'a send while Retry gets ready is refused',
+    !sneaked && sends.length === sendsRetry + 1,
+    `send returned ${sneaked}, ${sends.length - sendsRetry} requests`,
+  );
+  reply('Retried.');
+  await idle();
+  await ACT.app.saveSettings({ skill: 'beginner' });
   log('DONE');
 })();

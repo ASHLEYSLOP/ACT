@@ -25,24 +25,36 @@
   const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
   let root, listEl, inputEl, sendBtn, stopBtn, modelSel, effortSel, statusEl, bannerEl;
-  let track = null; // the open track: { id }
+  // How a reply moves (review LB14). One request is on its way at a time.
+  //   claimed     send(), Retry or a recovery has passed the busy check and is getting the request
+  //               ready (`claims`). Nothing else can send meanwhile (ACT-F11).
+  //   busy        the reply is arriving in the open course's chat (`busy`). Its actions run when it's
+  //               done, and only here, so a busy reply's course is always `track`.
+  //   typing      a finished reply is still being typed by the tutor character (`tw`).
+  //   background  you left the course while it was claimed or busy (`background`, by request id). It's
+  //               saved into its own course's chat when done, or becomes busy again if you go back first
+  //               (Ashley's decision, ACT-F03). While its course is opening, a finished one waits for
+  //               load() (`opening`, review LB03). A course has at most one: it can't send another
+  //               while one is on its way.
+  // The tutor is free when nothing is claimed, busy or typing. Whatever waits for that (`whenFreeQueue`)
+  // goes when a claim ends (claiming()), a reply finishes or fails, or typing ends; leaving the course
+  // forgets it.
+  // Saved with a message: `away` means its actions no longer apply (you'd left its lesson or course),
+  // and an action's record has `away` when it wasn't carried out, with `lesson` for code (the lesson
+  // it's for). `shown` is the course whose chat `messages` holds; null between leaving one and loading
+  // the next, so nothing is saved then.
+  let track = null; // the open course: { id }
   let messages = [];
   const ROLES = ['user', 'tutor', 'note', 'error'];
   let busy = null; // the reply on its way: { id, msg, prompt, opts, attempts, track }
-  let claimed = false; // a send has passed the busy check and is on its way to setting busy (ACT-F11)
-  // Replies still arriving for a course you left (by request id). Each is saved into its own course's
-  // chat when it finishes, or picks up again here if you go back first (Ashley's decision, ACT-F03).
-  const away = new Map();
-  let awaySaves = Promise.resolve();
-  // The course whose chat `messages` holds (null once you leave it), and a count of leaves: a reply that
-  // was being finished when you left goes to its course's chat in the background (review LB04).
+  let claims = 0;
+  const background = new Map();
+  let backgroundSaves = Promise.resolve();
   let shown = null;
-  let courseSeq = 0;
-  // A course being opened: its background replies that finish meanwhile wait for load(), so the chat
-  // it reads from disk can't miss them (review LB03).
+  let courseSeq = 0; // counts leaves: a reply being finished when you left goes to the background (LB04)
   let opening = null;
   let holdSeq = 0;
-  const whenFreeQueue = []; // things to do once no reply is arriving or being typed (ACT-F04)
+  const whenFreeQueue = []; // things to do once the tutor is free (ACT-F04)
   let lastFailed = null; // the last request that failed (its error message has a Retry button)
   let tw = null; // the typewriter printing the latest reply (character mode)
   let monaco = null;
@@ -291,7 +303,7 @@
     });
 
     ACT.native.on('tutor.delta', (ev) => {
-      if (away.has(ev.id)) away.get(ev.id).msg.text = ev.text;
+      if (background.has(ev.id)) background.get(ev.id).msg.text = ev.text;
       if (busy && ev.id === busy.id) {
         busy.msg.text = ev.text;
         renderStreaming();
@@ -305,19 +317,19 @@
     ACT.native.on('tutor.tool', (ev) => {
       // A web lookup marks its reply in the background too, so a reply you come back to still makes its
       // code wait for your click (audit ACT-B03, review LB01).
-      const b = busy && ev.id === busy.id ? busy : away.get(ev.id);
+      const b = busy && ev.id === busy.id ? busy : background.get(ev.id);
       if (b && /^Web/.test(ev.name)) b.msg.usedWeb = true;
       if (b && b === busy) setStatus('tool', ev);
     });
     ACT.native.on('tutor.done', (ev) => {
-      if (away.has(ev.id)) background(away.get(ev.id), ev);
+      if (background.has(ev.id)) finishInBackground(background.get(ev.id), ev);
       if (busy && ev.id === busy.id) finish(ev);
     });
     ACT.native.on('tutor.error', (ev) => {
       // A reply for a course you left that fails is dropped; its course's chat stays as it was.
-      const b = away.get(ev.id);
+      const b = background.get(ev.id);
       if (b && b.track === opening) b.failed = true;
-      else away.delete(ev.id);
+      else background.delete(ev.id);
       if (busy && ev.id === busy.id) fail(ev);
     });
   }
@@ -350,7 +362,7 @@
   // carries on in the background.
   function leave() {
     stopShowing();
-    release();
+    stopHolding();
   }
 
   function stopShowing() {
@@ -358,7 +370,7 @@
       tw.cancel();
       tw = null;
     }
-    if (busy) away.set(busy.id, busy);
+    if (busy) background.set(busy.id, busy);
     busy = null;
     shown = null;
     courseSeq++;
@@ -369,35 +381,35 @@
 
   // The course `id` is being opened (see `opening`). Returns a token for unhold().
   function hold(id) {
-    release();
+    stopHolding();
     opening = id;
     return ++holdSeq;
   }
 
   // Opening that course was given up: its waiting replies are saved into its chat on disk.
   function unhold(token) {
-    if (token === holdSeq) release();
+    if (token === holdSeq) stopHolding();
   }
 
-  function release() {
+  function stopHolding() {
     const was = opening;
     opening = null;
-    for (const b of [...away.values()]) {
+    for (const b of [...background.values()]) {
       if (b.track !== was) continue;
-      if (b.finished) background(b, b.finished.ev, b.finished.ran);
-      else if (b.failed) away.delete(b.id);
+      if (b.finished) finishInBackground(b, b.finished.ev, b.finished.ran);
+      else if (b.failed) background.delete(b.id);
     }
   }
 
   // Waits for replies that finished in the background to be saved into their courses.
   function flushAway() {
-    return awaySaves;
+    return backgroundSaves;
   }
 
   function load(t, msgs) {
     stopShowing();
     if (opening === t.id) opening = null;
-    else release();
+    else stopHolding();
     track = t;
     // The saved chat (tracks/<course>/chat.json) can be edited by hand. Only messages with a known role
     // and text are shown. Message ids go into the page's markup and pick the message a button acts on,
@@ -417,23 +429,20 @@
     // A reply asked in this course that was still arriving when you left picks up again. One that
     // finished while the course was opening is added to the chat as a suggestion.
     const finished = [];
-    for (const [id, b] of away) {
+    for (const [id, b] of background) {
       if (b.track !== t.id) continue;
       if (b.finished) finished.push(b);
-      else if (b.failed) away.delete(id);
+      else if (b.failed) background.delete(id);
       else if (!busy) {
-        away.delete(id);
+        background.delete(id);
         busy = b;
       }
     }
     statusEl.hidden = true;
     renderAll();
-    for (const b of finished) background(b, b.finished.ev, b.finished.ran);
+    for (const b of finished) finishInBackground(b, b.finished.ev, b.finished.ran);
     updateButtons();
-    if (busy) {
-      setStatus('thinking');
-      renderStreaming();
-    }
+    if (busy) setStatus('thinking');
   }
 
   function renderAll() {
@@ -445,6 +454,8 @@
       const el = listEl.querySelector(`[data-mid="${tw.msgId}"]`);
       if (el) tw.rebind(el.querySelector('.bubble'));
     }
+    // The reply that's arriving isn't in `messages` yet: draw what it has so far (review LB13).
+    if (busy) renderStreaming();
     colorize(listEl);
     scrollDown(true);
   }
@@ -578,7 +589,7 @@
         if (st.held)
           return `<span class="chip" data-act="${idx}" data-do="run" data-mid="${msg.id}" data-idx="${idx}" title="The tutor looked something up on the web for this reply, so its code waits for you">▶ Run it</span>`;
         if (st.away)
-          return `<span class="chip away" data-act="${idx}" title="You had moved to another lesson, so this didn't run">▶ Not run</span>`;
+          return `<span class="chip away" data-act="${idx}" title="You had left the lesson this was for, so it didn't run">▶ Not run</span>`;
         return `<span class="chip" data-act="${idx}">▶ Ran your code</span>`;
       case 'lesson':
         return `<span class="chip" data-act="${idx}" data-do="lesson" data-id="${esc(a.id || '')}">→ ${esc(lessonTitle(a.id))}</span>`;
@@ -707,7 +718,7 @@
 
   function submit() {
     const text = inputEl.value.trim();
-    if (!text || busy || claimed) return;
+    if (!text || busy || claims) return;
     inputEl.value = '';
     grow();
     send(text);
@@ -736,10 +747,9 @@
   async function send(text, opts) {
     opts = Object.assign({}, opts);
     // The check and the claim happen together, before any waiting, so two sends can't both pass.
-    if (busy || claimed) return false;
-    claimed = true;
+    if (busy || claims) return false;
     const seq = courseSeq;
-    try {
+    return claiming(async () => {
       ACT.scene.activity();
       await skipTyping();
       if (seq !== courseSeq) return false; // you left the course meanwhile
@@ -748,9 +758,19 @@
       const prompt = ACT.app.buildContext() + '\n\n' + (opts.appMessage ? `[ACT] ${text}` : text);
       // The reply belongs to the lesson its context describes.
       opts.origin = { track: track.id, lesson: ACT.app.currentLessonId() };
-      return await request(prompt, opts);
+      return request(prompt, opts);
+    });
+  }
+
+  // Runs fn (which makes a request) with the tutor claimed; the claim starts at once, before any
+  // waiting. When it ends, whatever waited for the tutor goes if it's free (review LB11).
+  async function claiming(fn) {
+    claims++;
+    try {
+      return await fn();
     } finally {
-      claimed = false;
+      claims--;
+      flushWhenFree();
     }
   }
 
@@ -781,7 +801,7 @@
       updateButtons();
       setStatus('thinking');
       renderStreaming();
-    } else away.set(entry.id, entry);
+    } else background.set(entry.id, entry);
     try {
       await ACT.native.call('tutor.send', {
         id: entry.id,
@@ -795,7 +815,7 @@
       });
     } catch (e) {
       if (busy === entry) fail({ message: e.message || String(e) });
-      else away.delete(entry.id);
+      else background.delete(entry.id);
     }
     return true;
   }
@@ -821,7 +841,7 @@
       await ACT.app.saveState();
     }
     // You left the course while that was saved: the reply goes into its course's chat (review LB04).
-    if (seq !== courseSeq) return background(b, ev);
+    if (seq !== courseSeq) return finishInBackground(b, ev);
     msg.actions = [];
     messages.push(msg);
     if (tw && tw.msgId === msg.id) {
@@ -843,7 +863,7 @@
     // Carry out the tutor's actions, in order (only once, ever).
     if (!ev.stopped) await runActions(msg);
     // You left while they ran: the reply, with what was done, goes into its course's chat.
-    if (seq !== courseSeq) return background(b, ev, true);
+    if (seq !== courseSeq) return finishInBackground(b, ev, true);
     const el = listEl.querySelector(`[data-mid="${msg.id}"]`);
     const fresh = renderMessage(msg);
     if (el) el.replaceWith(fresh);
@@ -858,13 +878,13 @@
   // as a suggestion for its lesson and nothing runs; only "lesson finished" marks are recorded. `ran`:
   // its actions were already carried out, as far as they could be, before you left. If the course is
   // being opened, the reply waits for load(); if it's open again, it goes into the chat you see.
-  function background(b, ev, ran) {
+  function finishInBackground(b, ev, ran) {
     if (opening === b.track) {
       b.finished = { ev, ran };
-      away.set(b.id, b);
+      background.set(b.id, b);
       return;
     }
-    away.delete(b.id);
+    background.delete(b.id);
     const msg = b.msg;
     msg.away = true;
     let done = [];
@@ -892,7 +912,7 @@
       save();
       return;
     }
-    awaySaves = awaySaves
+    backgroundSaves = backgroundSaves
       .then(() => ACT.app.saveAwayReply(b.track, msg, { started: !!msg.text, done }))
       .catch((e) => console.error(e));
   }
@@ -904,7 +924,7 @@
 
   // The tutor is free when no reply is arriving or being typed.
   function isFree() {
-    return !busy && !claimed && !(tw && !tw.done);
+    return !busy && !claims && !(tw && !tw.done);
   }
 
   // Runs fn once the tutor is free (at once if it is). Forgotten if you leave the course.
@@ -957,7 +977,11 @@
         else ACT.editor.highlight(a);
       } else if (a.type === 'run') {
         if (msg.usedWeb) rec.held = true;
-        else await ACT.app.run('run', { fromTutor: true });
+        // It runs the reply's lesson only: not one you switched to while its code was being saved (LB08).
+        else if ((await ACT.app.run('run', { fromTutor: true, lesson: msg.lesson })) === false) {
+          msg.away = true;
+          rec.away = true;
+        }
       } else if (a.type === 'lesson') {
         await ACT.app.switchLesson(a.id, { fromTutor: true });
         // The rest of the reply is for that lesson. If the switch didn't happen (no such lesson, or you
@@ -973,7 +997,8 @@
         // Course progress isn't tied to the open lesson, so it's kept while you're in the course.
         await ACT.app.completeLesson(a.id);
       } else if (a.type === 'add-lesson') {
-        await ACT.app.addLesson(a);
+        // A detour goes after the reply's lesson, unless the tutor said where (review LB09).
+        await ACT.app.addLesson(Object.assign({ after: msg.lesson }, a));
       }
     } catch (e) {
       console.error(e);
@@ -1002,15 +1027,12 @@
         st.sessionStarted = false;
         b.prompt = recap() + b.prompt;
       } else st.sessionStarted = true;
-      claimed = true;
-      ACT.app
-        .saveState()
-        .then(() => request(b.prompt, Object.assign({}, b.opts, { attempts: b.attempts + 1 })))
-        .catch((e) => fail({ message: e.message || String(e) }))
-        .finally(() => {
-          claimed = false;
-          flushWhenFree();
-        });
+      claiming(() =>
+        ACT.app
+          .saveState()
+          .then(() => request(b.prompt, Object.assign({}, b.opts, { attempts: b.attempts + 1 })))
+          .catch((e) => fail({ message: e.message || String(e) })),
+      );
       return;
     }
     if (b && ev.partial) {
@@ -1083,13 +1105,14 @@
     } else if (what === 'expand') {
       btn.closest('.codecard').classList.remove('long');
       btn.remove();
-    } else if (what === 'retry' && lastFailed && !busy && !claimed) {
+    } else if (what === 'retry' && lastFailed && !busy && !claims) {
       const b = lastFailed;
       lastFailed = null;
       const el = btn.closest('.msg');
       messages = messages.filter((m) => m.id !== el.dataset.mid);
       el.remove();
-      request(b.prompt, b.opts);
+      // Claimed like a send, so Return can't send a second request while it gets ready (review LB11).
+      claiming(() => request(b.prompt, b.opts));
     }
   }
 
@@ -1101,7 +1124,7 @@
   }
 
   async function fresh() {
-    if (busy || claimed) return;
+    if (busy || claims) return;
     if (
       !(await ACT.ui.confirm(
         'Start a fresh conversation with the tutor? Your lessons and code stay; the tutor forgets this chat.',
@@ -1140,7 +1163,7 @@
     flushAway,
     whenFree,
     get busy() {
-      return !!busy || claimed;
+      return !!busy || claims > 0;
     },
     get typing() {
       return !!tw && !tw.done;
