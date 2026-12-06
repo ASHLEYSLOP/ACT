@@ -1,0 +1,57 @@
+[
+ {
+  "type": "action",
+  "action": {
+   "type": "emote",
+   "name": "cheerful"
+  }
+ },
+ {
+  "type": "md",
+  "text": "Here it is:\n\n"
+ },
+ {
+  "type": "action",
+  "action": {
+   "type": "code",
+   "lang": "c",
+   "file": "main.c",
+   "apply": "auto",
+   "text": "int main(void) { return 0; }\n"
+  }
+ },
+ {
+  "type": "md",
+  "text": "\n\n"
+ },
+ {
+  "type": "action",
+  "action": {
+   "type": "highlight",
+   "lines": "1",
+   "note": "the start",
+   "color": "green"
+  }
+ },
+ {
+  "type": "md",
+  "text": " Now run it. "
+ },
+ {
+  "type": "action",
+  "action": {
+   "type": "run"
+  }
+ },
+ {
+  "type": "md",
+  "text": "\n"
+ },
+ {
+  "type": "action",
+  "action": {
+   "type": "sfx",
+   "name": "realization"
+  }
+ }
+]

@@ -1,0 +1,54 @@
+<act-context>
+Learner's name: Ashley
+
+Track: C
+
+Roadmap now (includes detours you added):
+1. [c-01] Hello, World — Know what a program, a compiler, and running are; Write and run a program that prints a message with printf; Use \n to start a new line
+2. [c-02] Comments and Mistakes — Write // and /* */ comments; Read a compiler error and find the line it points to; Tell errors and warnings apart, and fix both
+3. [c-03] Variables and Types — Declare and assign int, char, and double variables; Print values with %d, %c, and %f; Explain what a type is and why C needs it
+4. [c-04] Math and Operators — Use + - * / and %; Predict integer division and remainder results; Use ++, --, += and operator precedence
+5. [c-05] Reading Input — Read numbers with scanf and the & sign; Type input into the terminal while a program runs; Build a tiny calculator
+6. [c-06] Decisions: if and else — Compare values with == != < > <= >=; Combine conditions with && || !; Know that 0 means false and anything else means true
+7. [c-07] Loops: while and for — Repeat code with while and for; Trace a loop by hand, step by step; Stop a stuck infinite loop and understand why it happened
+8. [c-08] switch, break and continue — Choose between cases with switch; Leave or skip loop steps with break and continue; Write a menu-driven program
+9. [c-09] Functions — Define and call functions with parameters and return values; Explain local scope; Declare a function before it's used (prototypes)
+10. [c-10] Arrays — Create arrays and index them from 0; Loop over an array; Recognize an out-of-bounds bug and the error it causes
+11. [c-11] Characters and Strings — Store text in char arrays; Explain the '\0' terminator; Use strlen, strcpy, and strcmp safely
+12. [c-12] Binary, Hex and Bits — Convert between decimal, binary, and hexadecimal; Use & | ^ ~ << >> on numbers; Pack on/off flags into one number with masks
+13. [c-13] Memory and Addresses — Picture memory as numbered boxes; Get an address with & and a size with sizeof; Explain how a variable is laid out in bytes
+14. [c-14] Pointers — Declare a pointer and dereference it with *; Walk through an array with a pointer; Explain NULL and why using it crashes
+15. [c-15] Pointers and Functions — Let a function change a variable through a pointer; Write a swap function; Use const to promise not to change data
+16. [c-16] Structs — Group related data into a struct; Use . and -> to reach fields; Keep an array of game objects
+17. [c-17] Exact-size Integers and Overflow — Use uint8_t, int16_t, uint32_t from stdint.h; Predict what happens when a number overflows; Choose signed or unsigned deliberately
+18. [c-18] Dynamic Memory — Allocate and free memory with malloc and free; Recognize leaks and use-after-free bugs; Understand why console games avoid malloc
+19. [c-19] Multiple Files and Headers — Split code into .c and .h files; Use #include, #define, and include guards; Explain what the compiler and linker each do
+20. [c-20] Project: A Game Loop — Plan a small terminal game before coding it; Combine structs, loops, functions, and input; Debug it by reading output and errors
+21. [c-x1] Extra practice (detour added by you) — practice loops
+
+Lessons finished: c-01, c-02
+
+Current lesson: 3 of 21 [c-03] "Variables and Types" — status: in progress
+
+Lesson goals: Declare and assign int, char, and double variables; Print values with %d, %c, and %f; Explain what a type is and why C needs it
+
+=== main.c (open in editor, cursor at line 4) ===
+1| #include <stdio.h>
+2| 
+3| int main(void) {
+4|     int x = 3;
+5|     printf("%d\n", x);
+6|     return 0;
+7| }
+
+=== notes.h ===
+(empty file)
+
+The learner has selected main.c lines 4-5:
+    int x = 3;
+    printf("%d\n", x);
+
+Last build/run (just now):
+Built OK.
+Program exit code: 0
+</act-context>

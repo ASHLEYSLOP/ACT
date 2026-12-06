@@ -1,0 +1,6 @@
+[
+ {
+  "type": "md",
+  "text": "A snippet:\n\n```c\nint x;\n```\n"
+ }
+]

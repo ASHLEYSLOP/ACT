@@ -359,3 +359,44 @@ pub fn stop() {
         let _ = r.killer.kill();
     }
 }
+
+// Characterization tests: they pin what the code does today (December 2026), not what it should do.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clang_diagnostics_become_problems() {
+        let text = "/tmp/b/src/main.c:3:15: error: expected ';' after expression\n    3 |   printf(\"hi\")\n\
+                    main.c:2:9: warning: unused variable 'x' [-Wunused-variable]\n\
+                    main.c:1:10: fatal error: 'foo.h' file not found\n\
+                    main.c:4:3: note: previous definition is here\n\
+                    In file included from main.c:1:\n1 error generated.\n";
+        assert_eq!(
+            parse_diagnostics(text),
+            vec![
+                json!({ "file": "main.c", "line": 3, "column": 15, "severity": "error", "message": "expected ';' after expression" }),
+                json!({ "file": "main.c", "line": 2, "column": 9, "severity": "warning", "message": "unused variable 'x' [-Wunused-variable]" }),
+                json!({ "file": "main.c", "line": 1, "column": 10, "severity": "error", "message": "'foo.h' file not found" }),
+                json!({ "file": "main.c", "line": 4, "column": 3, "severity": "note", "message": "previous definition is here" }),
+            ]
+        );
+    }
+
+    #[test]
+    fn crash_signals_get_plain_names() {
+        assert_eq!(
+            signal_name(11, "x"),
+            "Segmentation fault (the program touched memory it doesn't own)"
+        );
+        assert_eq!(
+            signal_name(8, "x"),
+            "Arithmetic error (for example, dividing by zero)"
+        );
+        assert_eq!(signal_name(6, "x"), "Aborted");
+        assert_eq!(signal_name(9, "x"), "Stopped");
+        assert_eq!(signal_name(15, "x"), "Stopped");
+        assert_eq!(signal_name(1, "x"), "Stopped");
+        assert_eq!(signal_name(31, "Signal 31"), "Signal 31");
+    }
+}

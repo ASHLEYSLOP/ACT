@@ -197,11 +197,11 @@ fn arg_str(a: &Map<String, Value>, key: &str, default: &str) -> String {
         .to_string()
 }
 
-fn run(id: &str, path: &Path, a: &Map<String, Value>) {
+/// The Claude Code command line for one reply (the prompt itself goes in on stdin).
+fn cli_args(a: &Map<String, Value>) -> Vec<String> {
     let model = arg_str(a, "model", "claude-opus-5-5");
     let effort = arg_str(a, "effort", "");
     let system_prompt = arg_str(a, "system", "");
-    let prompt = arg_str(a, "prompt", "");
     let session_id = arg_str(a, "sessionId", "");
     let resume = a.get("resume").and_then(|v| v.as_bool()).unwrap_or(false);
     let web = a.get("web").and_then(|v| v.as_bool()).unwrap_or(true);
@@ -245,9 +245,37 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
     if !session_id.is_empty() {
         args.extend([
             if resume { "--resume" } else { "--session-id" }.to_string(),
-            session_id.clone(),
+            session_id,
         ]);
     }
+    args
+}
+
+/// What kind of failure an error message describes, for the page: "session-missing", "signed-out",
+/// "busy" or "" (anything else).
+fn error_code(text: &str) -> &'static str {
+    let matches = |pat: &str| {
+        RegexBuilder::new(pat)
+            .case_insensitive(true)
+            .build()
+            .map(|r| r.is_match(text))
+            .unwrap_or(false)
+    };
+    if matches("No conversation found|session.*not found") {
+        "session-missing"
+    } else if matches("not logged in|/login|invalid api key|oauth|authenticat") {
+        "signed-out"
+    } else if matches("overloaded|rate limit|529|usage limit|limit reached") {
+        "busy"
+    } else {
+        ""
+    }
+}
+
+fn run(id: &str, path: &Path, a: &Map<String, Value>) {
+    let prompt = arg_str(a, "prompt", "");
+    let session_id = arg_str(a, "sessionId", "");
+    let args = cli_args(a);
 
     let mut cmd = Command::new(path);
     cmd.args(&args)
@@ -452,23 +480,7 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
     });
     if let Some(e) = problem {
         if !e.is_empty() || text.is_empty() {
-            let all = format!("{e} {err_string}");
-            let matches = |pat: &str| {
-                RegexBuilder::new(pat)
-                    .case_insensitive(true)
-                    .build()
-                    .map(|r| r.is_match(&all))
-                    .unwrap_or(false)
-            };
-            let code_name = if matches("No conversation found|session.*not found") {
-                "session-missing"
-            } else if matches("not logged in|/login|invalid api key|oauth|authenticat") {
-                "signed-out"
-            } else if matches("overloaded|rate limit|529|usage limit|limit reached") {
-                "busy"
-            } else {
-                ""
-            };
+            let code_name = error_code(&format!("{e} {err_string}"));
             let message = if e.is_empty() {
                 format!("Claude Code stopped without a reply ({code}).")
             } else {
@@ -488,4 +500,86 @@ fn run(id: &str, path: &Path, a: &Map<String, Value>) {
         "tutor.done",
         json!({ "text": text, "sessionId": new_session, "model": model_used, "usage": usage }),
     );
+}
+
+// Characterization tests: they pin what the code does today (December 2026), not what it should do.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(v: &Value) -> Vec<String> {
+        cli_args(v.as_object().unwrap())
+    }
+
+    const FLAGS: [&str; 8] = [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--safe-mode",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+    ];
+
+    #[test]
+    fn first_reply_starts_a_named_session_with_web_tools() {
+        let a = json!({ "model": "opus", "effort": "high", "system": "SYS", "sessionId": "abc", "prompt": "hi" });
+        let mut want: Vec<&str> = FLAGS.to_vec();
+        want.extend([
+            "--model",
+            "opus",
+            "--system-prompt",
+            "SYS",
+            "--tools",
+            "Read,Grep,Glob,WebSearch,WebFetch",
+            "--permission-mode",
+            "dontAsk",
+            "--allowedTools",
+            "Read,Grep,Glob,WebSearch,WebFetch",
+            "--max-turns",
+            "16",
+            "--effort",
+            "high",
+            "--session-id",
+            "abc",
+        ]);
+        assert_eq!(args(&a), want);
+    }
+
+    #[test]
+    fn later_replies_resume_and_web_tools_can_be_left_out() {
+        let a = json!({ "model": "sonnet", "system": "S", "sessionId": "abc", "resume": true, "web": false });
+        let got = args(&a);
+        assert_eq!(got[got.len() - 2..], ["--resume", "abc"]);
+        assert!(got.contains(&"Read,Grep,Glob".to_string()));
+        assert!(!got.iter().any(|x| x.contains("WebSearch")));
+        assert!(!got.contains(&"--effort".to_string()));
+    }
+
+    #[test]
+    fn defaults_when_the_page_sends_nothing() {
+        let got = args(&json!({}));
+        let model = got.iter().position(|x| x == "--model").unwrap();
+        assert_eq!(got[model + 1], "claude-opus-5-5");
+        assert!(!got.contains(&"--session-id".to_string()));
+        assert!(!got.contains(&"--resume".to_string()));
+    }
+
+    #[test]
+    fn error_codes() {
+        assert_eq!(
+            error_code("No conversation found with session ID x"),
+            "session-missing"
+        );
+        assert_eq!(error_code("Session abc not found"), "session-missing");
+        assert_eq!(
+            error_code("Invalid API key · Please run /login"),
+            "signed-out"
+        );
+        assert_eq!(error_code("OAuth token has expired"), "signed-out");
+        assert_eq!(error_code("Error: 529 overloaded"), "busy");
+        assert_eq!(error_code("Claude usage limit reached"), "busy");
+        assert_eq!(error_code("something else broke"), "");
+    }
 }

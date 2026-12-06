@@ -1,0 +1,33 @@
+[
+ {
+  "type": "action",
+  "action": {
+   "type": "lesson",
+   "id": "c-04"
+  }
+ },
+ {
+  "type": "md",
+  "text": " "
+ },
+ {
+  "type": "action",
+  "action": {
+   "type": "complete",
+   "id": "c-03"
+  }
+ },
+ {
+  "type": "md",
+  "text": " "
+ },
+ {
+  "type": "action",
+  "action": {
+   "type": "add-lesson",
+   "after": "c-05",
+   "title": "Loops again",
+   "goals": "one; two"
+  }
+ }
+]

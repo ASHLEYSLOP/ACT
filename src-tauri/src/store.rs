@@ -142,3 +142,35 @@ pub fn reveal(path: &str) {
     let _ = fs::create_dir_all(&u);
     crate::system::reveal(&u);
 }
+
+// Characterization tests: they pin what the code does today (December 2026), not what it should do.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_resolve_inside_the_data_folder() {
+        assert_eq!(
+            resolve("tracks/c/state.json").unwrap(),
+            root().join("tracks").join("c").join("state.json")
+        );
+        assert_eq!(resolve("a//b").unwrap(), root().join("a").join("b"));
+        assert_eq!(resolve("./x").unwrap(), root().join(".").join("x"));
+    }
+
+    #[test]
+    fn paths_that_could_leave_the_data_folder_are_refused() {
+        for bad in [
+            "",
+            "/",
+            "/etc/passwd",
+            "../x",
+            "a/../b",
+            "a\\b",
+            "C:x",
+            "tracks/..",
+        ] {
+            assert!(resolve(bad).is_err(), "{bad:?} should be refused");
+        }
+    }
+}

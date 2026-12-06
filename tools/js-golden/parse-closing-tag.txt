@@ -1,0 +1,17 @@
+[
+ {
+  "type": "md",
+  "text": "Hi "
+ },
+ {
+  "type": "action",
+  "action": {
+   "type": "emote",
+   "name": "Laugh"
+  }
+ },
+ {
+  "type": "md",
+  "text": " there"
+ }
+]

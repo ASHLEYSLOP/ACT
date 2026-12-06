@@ -25,4 +25,8 @@ echo "== Python tools: format and lints (Ruff)"
 ruff format --check tools
 ruff check tools
 
+echo "== Tests: Rust unit tests, then the JavaScript characterization tests"
+(cd src-tauri && cargo test --quiet)
+tools/test_js.sh
+
 echo "All checks passed."
