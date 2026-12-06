@@ -19,8 +19,10 @@ The cleanup after the December 2026 audit and review: safety, your work, and rea
   saved over, and a damaged settings, progress or chat file is kept as `<name>.bad-<date>`.
 - A save that fails shows in the status bar until it works, and ACT asks before you leave the lesson or
   quit. A lesson folder that can't be read is reported, not taken for an empty lesson.
-- A reply and its code stay with the lesson you asked in, even if you've moved on, and quick lesson switches
-  can't save one lesson's code into another.
+- A reply and its code stay with the lesson you asked in, even if you've moved on: every code card applies
+  to its reply's lesson, and says which when you're in another. Quick lesson switches can't save one
+  lesson's code into another.
+- A reply that fails while you're away from its course leaves a note in its chat, with a Try again button.
 - Lesson files can be in folders, up to three deep (`src/player.c`, `res/sprites.res`), and C and C++ build
   every source file in them.
 
@@ -40,6 +42,7 @@ The cleanup after the December 2026 audit and review: safety, your work, and rea
   row for a system header no longer moves the cursor, and a new lesson opens at its top.
 - The run chip says what happened, a failed lesson action shows a warning, and the model picker keeps its
   labels.
+- Voice blips play only while ACT is the front app; the text still types out.
 
 **Under the hood**
 - Checks on every pull request: formatting and lints, Rust and JavaScript tests, a Windows compile check, and

@@ -98,8 +98,8 @@ Each of these was broken once and is now held by the code and checked by a test.
   nothing is written into it.
 - **`lessonId` names the lesson whose files the editor holds**, so a save always writes a lesson's files
   into its own folder, however fast you switch.
-- **A reply acts on the course and lesson it was asked in.** Its code goes into that lesson, even if you
-  have moved on, and a reply that arrives after you leave the course is saved there.
+- **A reply acts on the course and lesson it was asked in.** Its code cards apply to that lesson (`msg.lesson`),
+  even if you have moved on, and a reply that arrives or fails after you leave the course is saved there.
 - **One tutor request at a time.** `chat.js` claims the tutor before it waits for anything.
 - **A running program belongs to the open lesson.** Leaving the lesson or course stops it.
 - **Only the newest dialog answers the keyboard**, Return answers the button that has the focus, Tab stays
