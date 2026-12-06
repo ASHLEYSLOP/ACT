@@ -8,7 +8,8 @@
 // background replies (LB12); the tutor's run and detours belong to the reply's lesson (LB08, LB09); and
 // what waits for the tutor isn't stuck behind a failed request, nor can Retry let a second send in (LB11).
 // Return answers only the newest of two dialogs, and the button that has the focus; menu shortcuts wait
-// while one is open; Tab stays inside Preferences, and nothing behind it answers Return (ACT-F08).
+// while one is open; Tab stays inside Preferences, and nothing behind it answers Return (ACT-F08). Every
+// code card applies to its reply's lesson (Ashley's decision).
 (async () => {
   const { log, wait, until, check } = window.ACT_TEST;
 
@@ -485,5 +486,42 @@
   );
   key('Escape');
   await until(() => document.getElementById('prefs').hidden, 3000, 'Preferences closing');
+
+  // 19. Every code card applies to its reply's lesson, not only one that arrived late (Ashley's decision):
+  //     a suggestion made in one lesson, applied from another, goes back to its own.
+  await idle();
+  const home = ACT.app.currentLessonId();
+  const elsewhere = home === 'c-02' ? 'c-03' : 'c-02';
+  ACT.chat.send('Suggest something');
+  await wait(200);
+  reply('Try:\n\n```c file=main.c apply=suggest\n// SUGGESTED_HERE\n```');
+  await idle();
+  await wait(300);
+  const suggestion = last();
+  check(
+    'a card for the open lesson names no lesson',
+    !suggestion.querySelector('.cc-for:not([hidden])'),
+    suggestion.innerText,
+  );
+  await ACT.app.switchLesson(elsewhere);
+  await idle();
+  setCode('// ELSEWHERE_WORK\n');
+  await ACT.app.flush();
+  check(
+    'from another lesson, the card says which lesson it is for',
+    /for Lesson/.test(suggestion.querySelector('.cc-for:not([hidden])')?.textContent || ''),
+    suggestion.innerText,
+  );
+  suggestion.querySelector('[data-do="apply"]').click();
+  await until(() => ACT.app.currentLessonId() === home, 5000);
+  await wait(300);
+  check(
+    'its Apply goes back to its lesson and puts the code there',
+    ACT.app.currentLessonId() === home && /SUGGESTED_HERE/.test(editorCode()),
+    `${ACT.app.currentLessonId()}: ${editorCode()}`,
+  );
+  await ACT.app.flush();
+  check('the other lesson is untouched', (await disk(elsewhere)) === '// ELSEWHERE_WORK\n', await disk(elsewhere));
+
   log('DONE');
 })();

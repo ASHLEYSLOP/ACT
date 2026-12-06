@@ -39,10 +39,10 @@
   // The tutor is free when nothing is claimed, busy or typing. Whatever waits for that (`whenFreeQueue`)
   // goes when a claim ends (claiming()), a reply finishes or fails, or typing ends; leaving the course
   // forgets it.
-  // Saved with a message: `away` means its actions no longer apply (you'd left its lesson or course),
-  // and an action's record has `away` when it wasn't carried out, with `lesson` for code (the lesson
-  // it's for). `shown` is the course whose chat `messages` holds; null between leaving one and loading
-  // the next, so nothing is saved then.
+  // Saved with a message: `lesson`, the lesson it was asked in, where its code cards apply. `away` means
+  // its actions no longer apply (you'd left its lesson or course), and an action's record has `away` when
+  // it wasn't carried out, with `lesson` for code (the lesson it's for). `shown` is the course whose chat
+  // `messages` holds; null between leaving one and loading the next, so nothing is saved then.
   let track = null; // the open course: { id }
   let messages = [];
   const ROLES = ['user', 'tutor', 'note', 'error'];
@@ -591,7 +591,11 @@
     switch (a.type) {
       case 'code': {
         let where = a.lines ? ` · lines ${esc(a.lines)}` : a.after != null ? ` · after line ${esc(a.after)}` : '';
-        if (st.away && st.lesson && !st.applied) where += ` · for ${esc(lessonShort(st.lesson))}`;
+        // Every card's code goes into its reply's lesson (Ashley's decision): one for a lesson that isn't
+        // open says which, and lessonChanged() keeps that up to date.
+        const forLesson = st.applied ? null : st.lesson || msg.lesson;
+        if (forLesson)
+          where += `<span class="cc-for"${forLesson === ACT.app.currentLessonId() ? ' hidden' : ''}> · for ${esc(lessonShort(forLesson))}</span>`;
         const lines = String(a.text).replace(/\n$/, '').split('\n').length;
         let state;
         if (a.writing || streaming) state = '<span class="cc-state writing">writing…</span>';
@@ -600,7 +604,7 @@
           state = `<span class="cc-state warn" title="Copy the code (⧉) if you need it.">Can't open this file: ${esc(ACT.app.fileProblem(a.file, msg.lesson))}</span>`;
         else
           state = `<button class="cc-apply" data-do="apply" data-mid="${msg.id}" data-idx="${idx}">Apply to ${esc(a.file)}</button>`;
-        return `<div class="codecard ${lines > 14 ? 'long' : ''}" data-act="${idx}">
+        return `<div class="codecard ${lines > 14 ? 'long' : ''}" data-act="${idx}"${forLesson ? ` data-lesson="${esc(forLesson)}"` : ''}>
           <div class="cc-head"><span class="cc-file">${esc(a.file)}</span><span class="cc-where">${where}</span><span class="chat-spacer"></span>${state}
           <button class="cc-copy" data-do="copy" data-mid="${msg.id}" data-idx="${idx}">⧉</button></div>
           <pre class="cc-code"><code data-lang="${esc(a.lang || '')}">${esc(String(a.text).replace(/\n$/, ''))}</code></pre>
@@ -957,6 +961,16 @@
       .catch((e) => console.error(e));
   }
 
+  // The open lesson changed: a code card for another lesson says which (its Apply goes there).
+  function lessonChanged() {
+    if (!listEl) return;
+    const now = ACT.app.currentLessonId();
+    for (const card of listEl.querySelectorAll('.codecard[data-lesson]')) {
+      const label = card.querySelector('.cc-for');
+      if (label) label.hidden = card.dataset.lesson === now;
+    }
+  }
+
   // Saves the chat into the course it belongs to; nothing once you've left it.
   function save() {
     if (shown) ACT.app.saveChat(messages, shown);
@@ -1117,8 +1131,8 @@
     const idx = +btn.dataset.idx;
     const action = msg ? (parse(msg.text, false).filter((s) => s.type === 'action')[idx] || {}).action : null;
     if (what === 'apply' && action) {
-      // Code that arrived after you'd left its lesson goes into that lesson.
-      const target = ((msg.actions || [])[idx] || {}).lesson;
+      // The code goes into its reply's lesson, wherever you are now (Ashley's decision).
+      const target = ((msg.actions || [])[idx] || {}).lesson || msg.lesson;
       if (target && target !== ACT.app.currentLessonId()) {
         if (!ACT.app.lessonById(target)) return;
         await ACT.app.switchLesson(target);
@@ -1201,6 +1215,7 @@
     unhold,
     flushAway,
     whenFree,
+    lessonChanged,
     get busy() {
       return !!busy || claims > 0;
     },

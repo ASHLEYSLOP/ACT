@@ -531,6 +531,7 @@
       ]);
     }
     renderRail();
+    ACT.chat.lessonChanged();
     setTitle();
     renderStatus();
     await saveState();
