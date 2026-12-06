@@ -36,6 +36,7 @@
   let lessons = []; // roadmap + added lessons, numbered
   let lessonId = null;
   let saveTimer = null;
+  let savedText = {}; // the open lesson's files as last loaded or saved; only changed ones are written
   let claude = { found: null };
   let runningNow = false;
   let problems = { errors: 0, warnings: 0 };
@@ -385,6 +386,7 @@
     state.current = id;
     state.started[id] = true;
     const files = await loadLessonFiles(id);
+    savedText = Object.fromEntries(files.map((f) => [f.name, f.text]));
     ACT.editor.load(files, state.openFile[id], TRACKS[trackId].lang, TRACKS[trackId].file);
     ACT.editor.clearHighlights();
     ACT.editor.setDiagnostics([]);
@@ -477,9 +479,12 @@
   async function saveNow() {
     clearTimeout(saveTimer);
     if (!trackId || !lessonId) return;
-    const files = ACT.editor.getFiles();
     const dir = `tracks/${trackId}/lessons/${lessonId}`;
-    for (const [n, t] of Object.entries(files)) await ACT.store.write(`${dir}/${n}`, t);
+    for (const [n, t] of Object.entries(ACT.editor.getFiles())) {
+      if (savedText[n] === t) continue;
+      await ACT.store.write(`${dir}/${n}`, t);
+      savedText[n] = t;
+    }
   }
 
   async function saveState() {
@@ -525,6 +530,7 @@
   async function deleteFile(name) {
     if (!(await ACT.ui.confirm(`Delete ${name}? It goes to the Trash.`, { ok: 'Delete', danger: true }))) return;
     ACT.editor.removeFile(name);
+    delete savedText[name];
     await ACT.store.remove(`tracks/${trackId}/lessons/${lessonId}/${name}`);
   }
 
