@@ -20,6 +20,7 @@ const OUTPUT_LIMIT: usize = 2_000_000;
 struct Running {
     id: u64,
     killer: Box<dyn ChildKiller + Send + Sync>,
+    pid: Option<u32>,
     /// Typed input, written to the program by its own thread (see launch).
     input: mpsc::Sender<Vec<u8>>,
 }
@@ -267,6 +268,7 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
         s.running = Some(Running {
             id,
             killer: child.clone_killer(),
+            pid: child.process_id(),
             input,
         });
     }
@@ -378,12 +380,48 @@ pub fn send(text: &str) {
     }
 }
 
+/// Stop: the hang-up signal first, as when a terminal window closes. A program that ignores it is
+/// killed 300 ms later, along with anything it started (audit ACT-B05).
 pub fn stop() {
-    let mut s = STATE.lock().unwrap();
-    if let Some(r) = s.running.as_mut() {
-        let _ = r.killer.kill();
+    let target = {
+        let mut s = STATE.lock().unwrap();
+        s.running.as_mut().map(|r| {
+            let _ = r.killer.kill();
+            (r.id, r.pid)
+        })
+    };
+    let Some((id, Some(pid))) = target else {
+        return;
+    };
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(300));
+        let still_running = STATE.lock().unwrap().running.as_ref().map(|r| r.id) == Some(id);
+        if still_running {
+            kill_group(pid);
+        }
+    });
+}
+
+/// Quitting: there's no time to wait, so the program and anything it started are killed at once.
+pub fn stop_now() {
+    let s = STATE.lock().unwrap();
+    if let Some(pid) = s.running.as_ref().and_then(|r| r.pid) {
+        kill_group(pid);
     }
 }
+
+/// Kills a program and every process it started: it leads its own process group, because the
+/// terminal made it a session leader.
+#[cfg(unix)]
+fn kill_group(pid: u32) {
+    if let Ok(pid) = libc::pid_t::try_from(pid) {
+        // SAFETY: kill() only sends a signal; a negative pid means the whole process group.
+        unsafe { libc::kill(-pid, libc::SIGKILL) };
+    }
+}
+
+#[cfg(not(unix))]
+fn kill_group(_pid: u32) {}
 
 // Characterization tests: they pin what the code does today (December 2026), not what it should do.
 #[cfg(test)]

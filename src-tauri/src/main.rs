@@ -143,7 +143,7 @@ pub fn quit_now(app: &AppHandle) {
     if system::dev_mode() {
         eprintln!("[app] quit");
     }
-    runner::stop();
+    runner::stop_now();
     tutor::stop_all();
     let _ = app.save_window_state(WINDOW_STATE);
     app.exit(0);

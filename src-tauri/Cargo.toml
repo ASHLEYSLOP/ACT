@@ -25,6 +25,9 @@ base64 = "0.22"
 trash = "5"
 shared_child = "1"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"   # signals for stopping programs and tutor replies
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSProcessInfo"] }
