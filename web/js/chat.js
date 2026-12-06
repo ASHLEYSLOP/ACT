@@ -131,10 +131,46 @@
     });
   }
 
+  // What Markdown may turn into: the elements and attributes marked and the renderer above produce.
+  // Anything else (pictures, SVG, forms, styles) is removed.
+  const MD_TAGS = [
+    'p',
+    'br',
+    'strong',
+    'em',
+    'del',
+    'code',
+    'pre',
+    'div',
+    'span',
+    'blockquote',
+    'ul',
+    'ol',
+    'li',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'hr',
+    'table',
+    'thead',
+    'tbody',
+    'tr',
+    'th',
+    'td',
+    'a',
+  ];
+  const MD_ATTRS = ['href', 'title', 'class', 'data-href', 'data-lang', 'align', 'start'];
+
+  // Chat text (the tutor's replies and your messages) becomes HTML only here: marked renders the
+  // Markdown, then DOMPurify keeps only what Markdown makes. marked alone isn't enough: after an
+  // inline <code> tag it stops escaping the raw text that follows (audit ACT-B01).
   function md(text) {
     setupMarked();
-    if (!window.marked) return `<p>${esc(text).replace(/\n/g, '<br>')}</p>`;
-    return window.marked.parse(text);
+    if (!window.marked || !window.DOMPurify) return `<p>${esc(text).replace(/\n/g, '<br>')}</p>`;
+    return window.DOMPurify.sanitize(window.marked.parse(text), { ALLOWED_TAGS: MD_TAGS, ALLOWED_ATTR: MD_ATTRS });
   }
 
   function colorize(el) {
