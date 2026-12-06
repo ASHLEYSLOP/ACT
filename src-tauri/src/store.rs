@@ -9,8 +9,9 @@
 //!   app-icon.png                        the app icon picked in Preferences
 
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -100,16 +101,26 @@ pub fn read(path: &str) -> Option<String> {
 
 /// Writes a file whole: to a temporary name first, then renamed over the old one.
 pub fn write(path: &str, text: &str) -> Result<(), String> {
-    let u = resolve(path)?;
+    write_file(&resolve(path)?, text)
+}
+
+fn write_file(u: &Path, text: &str) -> Result<(), String> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     if let Some(parent) = u.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let tmp = u.with_extension(format!(
-        "{}.act-tmp",
-        u.extension().and_then(|e| e.to_str()).unwrap_or("")
-    ));
-    fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &u).map_err(|e| e.to_string())
+    // Each write gets its own temporary file, so two saves of one file at once can't collide, and
+    // it's flushed to disk before the rename, so a crash can't leave a half-written file.
+    let name = u.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let tmp = u.with_file_name(format!("{name}.{}-{n}.act-tmp", std::process::id()));
+    let written = fs::File::create(&tmp)
+        .and_then(|mut f| f.write_all(text.as_bytes()).and_then(|()| f.sync_all()))
+        .and_then(|()| fs::rename(&tmp, u));
+    written.map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        e.to_string()
+    })
 }
 
 /// File names (not folders) directly inside a folder, sorted, without hidden files.
@@ -156,6 +167,30 @@ mod tests {
         );
         assert_eq!(resolve("a//b").unwrap(), root().join("a").join("b"));
         assert_eq!(resolve("./x").unwrap(), root().join(".").join("x"));
+    }
+
+    #[test]
+    fn writes_to_the_same_file_at_once_all_succeed() {
+        let dir = std::env::temp_dir().join(format!("act-store-test-{}", std::process::id()));
+        let file = dir.join("lessons").join("main.c");
+        let writers: Vec<_> = (0..8)
+            .map(|i| {
+                let file = file.clone();
+                std::thread::spawn(move || {
+                    (0..50)
+                        .map(|_| write_file(&file, &format!("version {i}\n")))
+                        .filter(Result::is_err)
+                        .count()
+                })
+            })
+            .collect();
+        let failed: usize = writers.into_iter().map(|w| w.join().unwrap()).sum();
+        let text = fs::read_to_string(&file).unwrap();
+        let leftovers = fs::read_dir(file.parent().unwrap()).unwrap().count();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(failed, 0, "writes that failed");
+        assert!(text.starts_with("version "), "{text:?}");
+        assert_eq!(leftovers, 1, "temporary files left behind");
     }
 
     #[test]
