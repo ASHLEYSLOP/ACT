@@ -16,6 +16,22 @@ use std::time::{Duration, Instant};
 
 const LOOKUP_TOOLS: [&str; 3] = ["Read", "Grep", "Glob"];
 const WEB_TOOLS: [&str; 2] = ["WebSearch", "WebFetch"];
+/// The only sites WebFetch may open (search results can only lead to these). The tutor's system prompt
+/// names the same sites (`WEB_SITES_TEXT` in web/js/prompts.js); keep the two in step.
+const WEB_SITES: [&str; 12] = [
+    "plutiedev.com",             // Plutiedev: Genesis programming
+    "md.railgun.works",          // the Mega Drive wiki
+    "gendev.spritesmind.net",    // the SpritesMind forum
+    "info.sonicretro.org",       // the Sonic Retro wiki
+    "forums.sonicretro.org",     //
+    "nesdev.org",                // the NESdev wiki
+    "www.nesdev.org",            //
+    "forums.nesdev.org",         //
+    "cc65.github.io",            // the cc65 documentation
+    "github.com",                // source repositories
+    "raw.githubusercontent.com", //
+    "www.nxp.com",               // Motorola's 68000 manuals, now hosted by NXP
+];
 
 /// The running replies, by the page's message id, and the ones the learner stopped.
 static PROCESSES: LazyLock<Mutex<HashMap<String, Arc<SharedChild>>>> =
@@ -216,6 +232,19 @@ fn cli_args(a: &Map<String, Value>) -> Vec<String> {
         tools.extend(WEB_TOOLS);
     }
     let tools = tools.join(",");
+    // Pre-approved: web searches and pages on WEB_SITES. Everything else is refused (dontAsk), except
+    // reading inside the tutor's folder, which needs no rule.
+    let allowed: Vec<String> = if web {
+        std::iter::once("WebSearch".to_string())
+            .chain(
+                WEB_SITES
+                    .iter()
+                    .map(|site| format!("WebFetch(domain:{site})")),
+            )
+            .collect()
+    } else {
+        Vec::new()
+    };
     // Isolation: --restricted ignores every settings file (so nothing planted in the tutor's folder
     // applies) and keeps the file tools inside the tutor's folder; --safe-mode skips CLAUDE.md, hooks,
     // skills and plugins; --strict-mcp-config skips MCP servers. Needs Claude Code 2.1.248 or later.
@@ -241,12 +270,13 @@ fn cli_args(a: &Map<String, Value>) -> Vec<String> {
     ]);
     args.extend([
         "--tools".into(),
-        tools.clone(),
+        tools,
         "--permission-mode".into(),
         "dontAsk".into(),
-        "--allowedTools".into(),
-        tools,
     ]);
+    if !allowed.is_empty() {
+        args.extend(["--allowedTools".into(), allowed.join(",")]);
+    }
     args.extend(["--max-turns".into(), "16".into()]);
     if !effort.is_empty() {
         args.extend(["--effort".into(), effort]);
@@ -546,7 +576,12 @@ mod tests {
             "--permission-mode",
             "dontAsk",
             "--allowedTools",
-            "Read,Grep,Glob,WebSearch,WebFetch",
+            "WebSearch,WebFetch(domain:plutiedev.com),WebFetch(domain:md.railgun.works),\
+             WebFetch(domain:gendev.spritesmind.net),WebFetch(domain:info.sonicretro.org),\
+             WebFetch(domain:forums.sonicretro.org),WebFetch(domain:nesdev.org),\
+             WebFetch(domain:www.nesdev.org),WebFetch(domain:forums.nesdev.org),\
+             WebFetch(domain:cc65.github.io),WebFetch(domain:github.com),\
+             WebFetch(domain:raw.githubusercontent.com),WebFetch(domain:www.nxp.com)",
             "--max-turns",
             "16",
             "--effort",
@@ -564,6 +599,7 @@ mod tests {
         assert_eq!(got[got.len() - 2..], ["--resume", "abc"]);
         assert!(got.contains(&"Read,Grep,Glob".to_string()));
         assert!(!got.iter().any(|x| x.contains("WebSearch")));
+        assert!(!got.contains(&"--allowedTools".to_string()));
         assert!(!got.contains(&"--effort".to_string()));
     }
 

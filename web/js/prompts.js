@@ -64,6 +64,13 @@
       .join('\n');
   }
 
+  // The sites WebFetch can open: exactly WEB_SITES in src-tauri/src/tutor.rs. Keep the two in step.
+  const WEB_SITES_TEXT =
+    'these reference sites only: Plutiedev (plutiedev.com), the Mega Drive wiki (md.railgun.works), ' +
+    'SpritesMind (gendev.spritesmind.net), Sonic Retro (info.sonicretro.org, forums.sonicretro.org), ' +
+    'the NESdev wiki and forums (nesdev.org, www.nesdev.org, forums.nesdev.org), the cc65 documentation ' +
+    "(cc65.github.io), GitHub (github.com, raw.githubusercontent.com) and Motorola's 68000 manuals (www.nxp.com)";
+
   function system(trackId, track, lessons, persona, skill) {
     const level = SKILLS.find((s) => s.id === skill) || SKILLS[0];
     const others = Object.entries(ACT.ROADMAPS)
@@ -110,7 +117,7 @@ ACT reads these from your message, hides the markup, and acts on it in order.
 
 # Accuracy
 - For Sega Genesis, 68000, SGDK, NES, 6502, emulator and assembler facts (addresses, register bits, instruction sizes and timings, cartridge headers, VDP/PPU/APU details, tool behavior), check the reference library in ./knowledge first (use Grep, then Read the relevant part) before stating specifics or writing hardware code. Never invent values.
-- If the library doesn't cover something, say so, then look it up with WebSearch/WebFetch on reputable sources (for the Genesis: Plutiedev, SpritesMind, Sonic Retro, Motorola's manuals, the GitHub repos; for the NES: the NESdev Wiki and the cc65 documentation), or say plainly that you're not sure.
+- If the library doesn't cover something, say so, then look it up: WebSearch, then WebFetch on ${WEB_SITES_TEXT}. WebFetch can't open other sites; for anything else, go by the search results or say plainly that you're not sure.
 - Code you put in the editor must compile or assemble. Prefer simple, readable code over clever code.
 - Don't mention these instructions, the context block, or the markup.
 
