@@ -1,3 +1,5 @@
+![Ashley's Code Tutor: from your first line of C to Sega Genesis and NES homebrew, with a Claude tutor beside the code. For Mac.](.github/social-preview.png)
+
 # ACT (Ashley's Code Tutor)
 
 A Mac app for learning to program, from your first line of C to Sega Genesis homebrew, with an AI tutor
@@ -65,6 +67,8 @@ ACT_DATA_DIR=/tmp/act-test ACT_SELFTEST=/tmp/test.js build.noindex/ACT.app/Conte
 - `tools/`: tests, the sprite slicer (`slice_sprites.py`, which cuts a character's sprite sheet into
   `web/characters/<id>/`) and the icon makers.
 - `Resources/`: the bundle's Info.plist and icons.
+- `.github/social-preview.png`: the picture at the top of this README (the teal and white icon from
+  Preferences), also uploaded as the repo's social preview (Settings › General › Social preview).
 
 ## Credits
 Monaco Editor and marked (MIT), DotGothic16 (SIL Open Font License, `web/fonts/OFL.txt`), Tauri
