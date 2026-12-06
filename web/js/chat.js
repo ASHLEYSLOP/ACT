@@ -440,6 +440,8 @@
         let state;
         if (a.writing || streaming) state = '<span class="cc-state writing">writing…</span>';
         else if (st.applied) state = `<span class="cc-state ok">✓ In the editor</span>`;
+        else if (!ACT.app.validName(a.file))
+          state = `<span class="cc-state warn" title="Lesson files are plain names in the lesson's folder. Copy the code (⧉) if you need it.">Can't open this file: lessons don't have folders</span>`;
         else
           state = `<button class="cc-apply" data-do="apply" data-mid="${msg.id}" data-idx="${idx}">Apply to ${esc(a.file)}</button>`;
         return `<div class="codecard ${lines > 14 ? 'long' : ''}" data-act="${idx}">
@@ -720,7 +722,8 @@
     try {
       if (a.type === 'code') {
         const auto = a.apply ? a.apply === 'auto' : ACT.app.fileIsEmpty(a.file);
-        if (auto && !msg.usedWeb) {
+        if (!ACT.app.validName(a.file)) rec.badName = true;
+        else if (auto && !msg.usedWeb) {
           ACT.app.applyCode(a);
           rec.applied = true;
         }
@@ -803,7 +806,7 @@
     const idx = +btn.dataset.idx;
     const action = msg ? (parse(msg.text, false).filter((s) => s.type === 'action')[idx] || {}).action : null;
     if (what === 'apply' && action) {
-      ACT.app.applyCode(action);
+      if (!ACT.app.applyCode(action)) return;
       msg.actions = msg.actions || [];
       msg.actions[idx] = Object.assign({}, msg.actions[idx], { applied: true });
       const el = listEl.querySelector(`[data-mid="${msg.id}"]`);

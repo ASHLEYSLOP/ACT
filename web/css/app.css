@@ -1315,6 +1315,9 @@ body.dragging-h #editor {
 .cc-state.ok {
   color: var(--ok);
 }
+.cc-state.warn {
+  color: var(--warn);
+}
 .cc-state.writing {
   color: var(--fg-dim);
   font-style: italic;

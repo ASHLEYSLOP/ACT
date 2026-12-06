@@ -1,6 +1,7 @@
 // Self-test (tools/selftest.sh): the tutor's code and runs. A normal reply puts its code in the editor
 // and runs it by itself. A reply that looked something up on the web waits for a click on both
-// (ACT-B03): the code card keeps its Apply button and the run becomes a "Run it" button.
+// (ACT-B03): the code card keeps its Apply button and the run becomes a "Run it" button. Code for a
+// file name with a folder is never put into the open file (ACT-F02).
 (async () => {
   const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -70,5 +71,27 @@
   await wait(300);
   check('Run it runs the code', runs === 2, `${runs} runs`);
   check('the chip then says it ran', /Ran your code/.test(last().innerText), last().innerText);
+
+  // 4. A file name with a folder never lands in the open file (ACT-F02).
+  await until(() => !ACT.output.running, 15000);
+  const before = file();
+  next = {
+    tools: [],
+    text: 'Resources:\n\n```text file=res/resources.res apply=auto\nSPRITE spr_player "player.png" 4 4\n```',
+  };
+  ACT.chat.send('go');
+  await until(() => !ACT.chat.busy);
+  await wait(1000);
+  check('a folder name leaves main.c alone', file() === before, file());
+  check(
+    'no res/resources.res tab is made',
+    !Object.keys(ACT.editor.getFiles()).some((n) => n.includes('/')),
+    Object.keys(ACT.editor.getFiles()),
+  );
+  check(
+    'the card says why',
+    !last().querySelector('[data-do="apply"]') && /lessons don't have folders/.test(last().innerText),
+    last().innerText,
+  );
   log('DONE');
 })();

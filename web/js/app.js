@@ -526,7 +526,7 @@
   }
 
   function validName(n) {
-    return /^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,60}$/.test(n) && !n.includes('..');
+    return typeof n === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,60}$/.test(n) && !n.includes('..');
   }
 
   async function newFile() {
@@ -575,9 +575,11 @@
     return !files[n] || !files[n].trim();
   }
 
+  // Puts a reply's code into its file. A name ACT can't use as a lesson file (one with a folder, like
+  // res/resources.res) is refused, never swapped for the open file (audit ACT-F02): returns null.
   function applyCode(a) {
-    const name = a.file && validName(a.file) ? a.file : ACT.editor.active;
-    const r = ACT.editor.applyCode({ file: name, text: a.text, lines: a.lines, after: a.after });
+    if (!validName(a.file)) return null;
+    const r = ACT.editor.applyCode({ file: a.file, text: a.text, lines: a.lines, after: a.after });
     if (character()) ACT.sound.play('evidenceshoop', { volume: 0.6 });
     saveNow();
     return r;
@@ -831,6 +833,7 @@
     systemPrompt,
     buildContext,
     applyCode,
+    validName,
     fileIsEmpty,
     askAboutSelection,
     askAboutProblem,
