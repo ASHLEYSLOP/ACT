@@ -170,11 +170,18 @@ fn bad_name(path: &str, stamp: &str) -> Result<String, String> {
     Ok(format!("{path}.bad-{stamp}"))
 }
 
-/// File names (not folders) directly inside a folder, sorted, without hidden files.
-pub fn list(path: &str) -> Vec<String> {
-    let Ok(u) = resolve(path) else { return vec![] };
-    let Ok(entries) = fs::read_dir(u) else {
-        return vec![];
+/// File names (not folders) directly inside a folder, sorted, without hidden files. A folder that doesn't
+/// exist has none; one that can't be read is an error, so the page never takes it for an empty lesson and
+/// saves a new, empty main file over the real one (audit ACT-F09).
+pub fn list(path: &str) -> Result<Vec<String>, String> {
+    list_dir(&resolve(path)?)
+}
+
+fn list_dir(u: &Path) -> Result<Vec<String>, String> {
+    let entries = match fs::read_dir(u) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(e.to_string()),
     };
     let mut names: Vec<String> = entries
         .filter_map(Result::ok)
@@ -183,7 +190,7 @@ pub fn list(path: &str) -> Vec<String> {
         .filter(|n| !n.starts_with('.') && !n.ends_with(".act-tmp"))
         .collect();
     names.sort();
-    names
+    Ok(names)
 }
 
 /// Moves a file to the Trash (the Recycle Bin on Windows).
@@ -274,6 +281,25 @@ mod tests {
         for stamp in ["", "../x", "1/2", "now"] {
             assert!(bad_name("settings.json", stamp).is_err(), "{stamp:?}");
         }
+    }
+
+    #[test]
+    fn listing_tells_a_missing_folder_from_one_that_cant_be_read() {
+        let dir = std::env::temp_dir().join(format!("act-store-list-{}", std::process::id()));
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        for name in ["main.c", ".hidden", "b.h", "main.c.1-2.act-tmp"] {
+            fs::write(dir.join(name), "").unwrap();
+        }
+        assert_eq!(
+            list_dir(&dir),
+            Ok(vec!["b.h".to_string(), "main.c".to_string()])
+        );
+        assert_eq!(list_dir(&dir.join("missing")), Ok(vec![]));
+        assert!(
+            list_dir(&dir.join("main.c")).is_err(),
+            "a file isn't a folder"
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

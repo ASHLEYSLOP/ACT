@@ -43,7 +43,10 @@
   // The open lesson's files that aren't text ACT can open (audit ACT-B04). They're never written, and
   // nothing (a new file, the tutor's code) may take their names (review R1).
   let unopened = new Set();
-  let failedSaves = []; // what the last save couldn't write, and why
+  let failedSaves = []; // the lesson's files the last save couldn't write, and why
+  // Saves that failed, by what they save (the lesson's files, progress, the chat, settings), shown in the
+  // status bar until that thing saves again (audit ACT-B06, ACT-F09).
+  const failures = new Map();
   let claude = { found: null };
   let runningNow = false;
   let problems = { errors: 0, warnings: 0 };
@@ -99,7 +102,7 @@
 
   async function saveSettings(patch) {
     Object.assign(settings, patch || {});
-    await ACT.store.writeJSON('settings.json', settings);
+    await persist('settings', 'your settings', () => ACT.store.writeJSON('settings.json', settings));
     renderStatus();
   }
 
@@ -437,7 +440,15 @@
   const notedSkips = new Set();
   async function loadLessonFiles(id) {
     const dir = `tracks/${trackId}/lessons/${id}`;
-    const names = await ACT.store.list(dir).catch(() => []);
+    let names;
+    try {
+      names = await ACT.store.list(dir);
+    } catch (e) {
+      // A folder that can't be read isn't an empty lesson: nothing opens, and no new main file is saved
+      // over the one it may hold (audit ACT-F09).
+      ACT.chat.note(`Couldn't open this lesson's folder (${e.message})`);
+      return { files: [], skipped: [TRACKS[trackId].file] };
+    }
     const files = [];
     const skipped = [];
     for (const n of names) {
@@ -598,12 +609,33 @@
         failed.push(`${n} (${e.message})`);
       }
     }
-    // A save that fails shows in the status bar until a later save works (audit ACT-B06).
-    const status = $('#status-save');
-    status.hidden = !failed.length;
-    status.textContent = failed.length ? `⚠ Couldn't save ${failed.join(', ')}` : '';
     failedSaves = failed;
+    if (failed.length) failures.set('files', failed.join(', '));
+    else failures.delete('files');
+    showFailures();
     return !failed.length;
+  }
+
+  // Saves something with `write`. If that fails, the status bar says so until a later save of the same
+  // thing works; nothing else stops. Returns whether it was saved.
+  async function persist(what, label, write) {
+    try {
+      await write();
+      failures.delete(what);
+      return true;
+    } catch (e) {
+      console.error(e);
+      failures.set(what, `${label} (${e.message || e})`);
+      return false;
+    } finally {
+      showFailures();
+    }
+  }
+
+  function showFailures() {
+    const status = $('#status-save');
+    status.hidden = !failures.size;
+    status.textContent = failures.size ? `⚠ Couldn't save ${[...failures.values()].join(', ')}` : '';
   }
 
   // Before leaving the open lesson (for another lesson or course, the course list, or quitting): saves
@@ -640,7 +672,8 @@
 
   async function saveState() {
     if (!trackId || !state) return;
-    await ACT.store.writeJSON(`tracks/${trackId}/state.json`, state);
+    const path = `tracks/${trackId}/state.json`;
+    await persist('state', 'your progress', () => ACT.store.writeJSON(path, state));
   }
 
   let chatTimer = null;
@@ -664,24 +697,26 @@
     clearTimeout(chatTimer);
     const w = chatWrite;
     chatWrite = null;
-    return w ? w() : Promise.resolve();
+    return w ? persist('chat', 'the chat', w) : Promise.resolve(true);
   }
 
   // A reply that finished after you left its course (audit ACT-F03): it's added to that course's chat,
   // its Claude conversation counts as started, and lessons it marked finished are recorded.
   async function saveAwayReply(id, msg, { started, done }) {
     await flushChat();
-    const chat = await ACT.store.readJSON(`tracks/${id}/chat.json`, []);
-    const i = chat.findIndex((m) => m && m.id === msg.id);
-    if (i >= 0) chat[i] = msg;
-    else chat.push(msg);
-    await ACT.store.writeJSON(`tracks/${id}/chat.json`, chat);
-    const st = await readState(id);
-    if (!st) return;
-    if (started) st.sessionStarted = true;
-    st.done = st.done || {};
-    for (const l of done) if (!st.done[l]) st.done[l] = new Date().toISOString();
-    await ACT.store.writeJSON(`tracks/${id}/state.json`, st);
+    await persist(`away ${id}`, `a reply in ${ACT.ROADMAPS[id]?.name || id}`, async () => {
+      const chat = await ACT.store.readJSON(`tracks/${id}/chat.json`, []);
+      const i = chat.findIndex((m) => m && m.id === msg.id);
+      if (i >= 0) chat[i] = msg;
+      else chat.push(msg);
+      await ACT.store.writeJSON(`tracks/${id}/chat.json`, chat);
+      const st = await readState(id);
+      if (!st) return;
+      if (started) st.sessionStarted = true;
+      st.done = st.done || {};
+      for (const l of done) if (!st.done[l]) st.done[l] = new Date().toISOString();
+      await ACT.store.writeJSON(`tracks/${id}/state.json`, st);
+    });
   }
 
   // A reply for the open course that finished in the background and now waits in its chat: its Claude

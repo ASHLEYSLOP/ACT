@@ -42,7 +42,7 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
         }
         // A copy of a damaged file: "<path>.bad-<stamp>", made from its bytes. Returns that name.
         "store.keepBad" => Ok(json!(store::keep_bad(&s("path")?, &s("stamp")?)?)),
-        "store.list" => Ok(json!(store::list(&s("path")?))),
+        "store.list" => Ok(json!(store::list(&s("path")?)?)),
         "store.remove" => {
             store::remove(&s("path")?)?;
             Ok(json!(true))
