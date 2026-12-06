@@ -3,6 +3,7 @@
 # your real lessons are never touched. Prints the test's "TEST" lines, and fails if it reports
 # "TEST FAIL", logs a page error, or doesn't finish.
 #   ./build.sh && tools/selftest.sh tools/test_render.js [seconds to wait, default 60]
+#   SEED=tools/fixtures/files tools/selftest.sh tools/test_files.js   (start from a prepared data folder)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APP=build.noindex/ACT.app/Contents/MacOS/ACT
@@ -13,6 +14,7 @@ trap 'rm -rf "$WORK"' EXIT
 # tools/devlog.js forwards the page's log lines to this terminal.
 cat tools/devlog.js "$1" > "$WORK/test.js"
 mkdir "$WORK/data"
+if [ -n "${SEED:-}" ]; then cp -R "$SEED"/. "$WORK/data"/; fi
 ACT_DATA_DIR="$WORK/data" ACT_SELFTEST="$WORK/test.js" "$APP" > "$WORK/log" 2>&1 &
 PID=$!
 for _ in $(seq 1 "${2:-60}"); do
