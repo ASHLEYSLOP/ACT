@@ -783,16 +783,18 @@
   // ---------- running ----------
 
   // Builds and runs the open lesson. opts.lesson: run only if that lesson is still open once its files
-  // are saved; returns false if it isn't (review LB08).
+  // are saved (review LB08). Returns what happened, for the tutor's chip (audit ACT-B15): 'ran',
+  // 'moved' (that lesson isn't open), 'unavailable' (this course can't run code yet) or 'failed' (it
+  // couldn't start; the terminal says why).
   async function run(mode, opts) {
     opts = opts || {};
-    if (!trackId) return;
+    if (!trackId) return 'moved';
     if (!TRACKS[trackId].runnable) {
       if (!opts.fromTutor) ACT.output.show('console');
-      return;
+      return 'unavailable';
     }
     await saveNow();
-    if (opts.lesson && opts.lesson !== lessonId) return false;
+    if (opts.lesson && opts.lesson !== lessonId) return 'moved';
     const gen = ACT.output.begin(mode);
     try {
       const id = await ACT.native.call('run.start', {
@@ -804,8 +806,10 @@
       // You left the lesson (or started another run) before it answered: that run is stopped, even if
       // the terminal's own Stop reached ACT first (review LB02).
       if (!ACT.output.setRunId(id, gen)) ACT.native.call('run.stop', { runId: id }).catch(() => {});
+      return 'ran';
     } catch (e) {
       if (ACT.output.isGeneration(gen)) ACT.output.failStart(e.message || String(e));
+      return 'failed';
     }
   }
 

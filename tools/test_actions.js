@@ -1,7 +1,8 @@
 // Self-test (tools/selftest.sh): the tutor's code and runs. A normal reply puts its code in the editor
 // and runs it by itself. A reply that looked something up on the web waits for a click on both
 // (ACT-B03): the code card keeps its Apply button and the run becomes a "Run it" button. Code for a
-// file name with a folder is never put into the open file (ACT-F02).
+// file name with a folder is never put into the open file (ACT-F02). The run chip says when nothing ran,
+// and the model picker isn't relabeled by a reply from a fallback model (ACT-B15).
 (async () => {
   const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -24,29 +25,33 @@
     const reply = next;
     setTimeout(() => {
       for (const name of reply.tools) ACT.native.receive({ kind: 'tutor.tool', id: args.id, name, detail: '' });
-      ACT.native.receive({ kind: 'tutor.done', id: args.id, text: reply.text, model: 'claude-opus-5-5' });
+      const model = reply.model || 'claude-opus-5-5';
+      ACT.native.receive({ kind: 'tutor.done', id: args.id, text: reply.text, model });
     }, 100);
     return Promise.resolve(true);
   })(ACT.native.call);
-  const ask = async (tools, code) => {
-    next = { tools, text: `Here:\n\n\`\`\`c file=main.c apply=auto\n${code}\n\`\`\`\n\n<act:run/>` };
+  const ask = async (tools, code, model) => {
+    next = { tools, model, text: `Here:\n\n\`\`\`c file=main.c apply=auto\n${code}\n\`\`\`\n\n<act:run/>` };
     ACT.chat.send('go');
     await until(() => !ACT.chat.busy);
     await wait(1500);
   };
   const file = () => ACT.editor.getFiles()['main.c'];
   const last = () => [...document.querySelectorAll('.msg.tutor')].pop();
+  const open = async (track) => {
+    next = { tools: [], text: 'Hello!' };
+    await until(() => document.querySelector(`.hm-course[data-track="${track}"]`));
+    document.querySelector(`.hm-course[data-track="${track}"]`).click();
+    await until(() => document.body.classList.contains('at-select'));
+    await wait(300);
+    document.querySelector('.sel-dot[data-kind="none"]').click();
+    document.querySelector('.sel-start').click();
+    await until(() => document.body.classList.contains('in-track'));
+    await until(() => !ACT.chat.busy);
+    await wait(500);
+  };
 
-  next = { tools: [], text: 'Hello!' };
-  await until(() => document.querySelector('.hm-course[data-track="c"]'));
-  document.querySelector('.hm-course[data-track="c"]').click();
-  await until(() => document.body.classList.contains('at-select'));
-  await wait(300);
-  document.querySelector('.sel-dot[data-kind="none"]').click();
-  document.querySelector('.sel-start').click();
-  await until(() => document.body.classList.contains('in-track'));
-  await until(() => !ACT.chat.busy);
-  await wait(500);
+  await open('c');
 
   // 1. No web lookup: the code goes in and runs.
   await ask(['Read'], 'int main(void) { return 1; }');
@@ -91,6 +96,23 @@
   check(
     'the card says why',
     !last().querySelector('[data-do="apply"]') && /lessons don't have folders/.test(last().innerText),
+    last().innerText,
+  );
+
+  // 5. A reply from a fallback model doesn't relabel the picker's Opus (ACT-B15).
+  const opusLabel = () => document.querySelector('#chat .model-sel option[value="opus"]').textContent;
+  const label = opusLabel();
+  await ask([], 'int main(void) { return 5; }', 'claude-haiku-4-8');
+  check('a fallback model leaves the Opus label alone', opusLabel() === label, `${label} → ${opusLabel()}`);
+
+  // 6. In a course that can't run code yet, the chip says so instead of "Ran your code" (ACT-B15).
+  await until(() => !ACT.output.running, 15000);
+  await ACT.app.showHome();
+  await open('sgdk');
+  await ask([], 'int main(void) { return 6; }');
+  check(
+    "the chip says running isn't available",
+    /Running isn't available/.test(last().innerText) && !/Ran your code/.test(last().innerText),
     last().innerText,
   );
   log('DONE');

@@ -46,7 +46,7 @@
   let track = null; // the open course: { id }
   let messages = [];
   const ROLES = ['user', 'tutor', 'note', 'error'];
-  let busy = null; // the reply on its way: { id, msg, prompt, opts, attempts, track }
+  let busy = null; // the reply on its way: { id, msg, prompt, opts, attempts, track, model }
   let claims = 0;
   const background = new Map();
   let backgroundSaves = Promise.resolve();
@@ -590,6 +590,10 @@
           return `<span class="chip" data-act="${idx}" data-do="run" data-mid="${msg.id}" data-idx="${idx}" title="The tutor looked something up on the web for this reply, so its code waits for you">▶ Run it</span>`;
         if (st.away)
           return `<span class="chip away" data-act="${idx}" title="You had left the lesson this was for, so it didn't run">▶ Not run</span>`;
+        if (st.notRun === 'unavailable')
+          return `<span class="chip away" data-act="${idx}">▶ Running isn't available for this course yet</span>`;
+        if (st.notRun || st.error)
+          return `<span class="chip away" data-act="${idx}" title="The terminal says why">▶ Couldn't run your code</span>`;
         return `<span class="chip" data-act="${idx}">▶ Ran your code</span>`;
       case 'lesson':
         return `<span class="chip" data-act="${idx}" data-do="lesson" data-id="${esc(a.id || '')}">→ ${esc(lessonTitle(a.id))}</span>`;
@@ -794,7 +798,8 @@
       await ACT.app.saveState();
     }
     const msg = { role: 'tutor', id: ACT.util.uuid(), at: Date.now(), text: '', lesson: origin.lesson };
-    const entry = { id: ACT.util.uuid(), msg, prompt, opts, attempts: opts.attempts || 0, track: origin.track };
+    const model = modelSel.value;
+    const entry = { id: ACT.util.uuid(), msg, prompt, opts, attempts: opts.attempts || 0, track: origin.track, model };
     // If you left the course while that was saved, the reply comes in the background (review LB04).
     if (seq === courseSeq && shown === origin.track) {
       busy = entry;
@@ -805,7 +810,7 @@
     try {
       await ACT.native.call('tutor.send', {
         id: entry.id,
-        model: modelSel.value,
+        model,
         effort: effortSel.value,
         system: ACT.app.systemPrompt(),
         prompt,
@@ -828,9 +833,11 @@
     statusEl.hidden = true;
     const msg = b.msg;
     msg.text = ev.text || msg.text;
-    msg.model = ev.model || modelSel.value;
-    if (ev.model && /^claude-/.test(ev.model) && resolved[modelSel.value] !== ev.model) {
-      resolved[modelSel.value] = ev.model;
+    msg.model = ev.model || b.model;
+    // The picker learns which version an alias means from replies, but only from a model of that
+    // family: Claude Code can fall back to another model for a reply (audit ACT-B15).
+    if (ev.model && ev.model.startsWith(`claude-${b.model}-`) && resolved[b.model] !== ev.model) {
+      resolved[b.model] = ev.model;
       labelModels();
       ACT.app.saveSettings({ resolved: Object.assign({}, resolved) });
     }
@@ -977,10 +984,14 @@
         else ACT.editor.highlight(a);
       } else if (a.type === 'run') {
         if (msg.usedWeb) rec.held = true;
-        // It runs the reply's lesson only: not one you switched to while its code was being saved (LB08).
-        else if ((await ACT.app.run('run', { fromTutor: true, lesson: msg.lesson })) === false) {
-          msg.away = true;
-          rec.away = true;
+        else {
+          // It runs the reply's lesson only: not one you switched to while its code was being saved
+          // (LB08). A run that didn't happen is recorded, so the chip says so (audit ACT-B15).
+          const ran = await ACT.app.run('run', { fromTutor: true, lesson: msg.lesson });
+          if (ran === 'moved') {
+            msg.away = true;
+            rec.away = true;
+          } else if (ran !== 'ran') rec.notRun = ran;
         }
       } else if (a.type === 'lesson') {
         await ACT.app.switchLesson(a.id, { fromTutor: true });

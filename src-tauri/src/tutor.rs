@@ -314,7 +314,7 @@ fn is_uuid(s: &str) -> bool {
 
 /// The Claude Code command line for one reply (the prompt itself goes in on stdin).
 fn cli_args(a: &Map<String, Value>) -> Vec<String> {
-    let model = arg_str(a, "model", "claude-opus-5-5");
+    let model = arg_str(a, "model", "opus");
     let effort = arg_str(a, "effort", "");
     let system_prompt = arg_str(a, "system", "");
     let session_id = arg_str(a, "sessionId", "");
@@ -762,7 +762,7 @@ mod tests {
     fn defaults_when_the_page_sends_nothing() {
         let got = args(&json!({}));
         let model = got.iter().position(|x| x == "--model").unwrap();
-        assert_eq!(got[model + 1], "claude-opus-5-5");
+        assert_eq!(got[model + 1], "opus");
         assert!(!got.contains(&"--session-id".to_string()));
         assert!(!got.contains(&"--resume".to_string()));
     }
