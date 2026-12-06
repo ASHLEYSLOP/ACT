@@ -1631,6 +1631,9 @@ body.rail-collapsed #rail-toggle {
 .sb-spacer {
   flex: 1;
 }
+.sb-warn {
+  color: var(--err);
+}
 
 /* ---------- editor decorations ---------- */
 .act-hl-yellow {

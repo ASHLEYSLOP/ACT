@@ -43,6 +43,7 @@ if [ -n "${APP:-}" ]; then
   ./build.sh > /dev/null
   tools/selftest.sh tools/test_render.js
   tools/selftest.sh tools/test_actions.js 90
+  SEED=tools/fixtures/files tools/selftest.sh tools/test_files.js
 fi
 
 echo "All checks passed."

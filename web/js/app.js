@@ -480,11 +480,21 @@
     clearTimeout(saveTimer);
     if (!trackId || !lessonId) return;
     const dir = `tracks/${trackId}/lessons/${lessonId}`;
+    const failed = [];
     for (const [n, t] of Object.entries(ACT.editor.getFiles())) {
       if (savedText[n] === t) continue;
-      await ACT.store.write(`${dir}/${n}`, t);
-      savedText[n] = t;
+      try {
+        await ACT.store.write(`${dir}/${n}`, t);
+        savedText[n] = t;
+      } catch (e) {
+        console.error(e);
+        failed.push(`${n} (${e.message})`);
+      }
     }
+    // A save that fails shows in the status bar until a later save works (audit ACT-B06).
+    const status = $('#status-save');
+    status.hidden = !failed.length;
+    status.textContent = failed.length ? `⚠ Couldn't save ${failed.join(', ')}` : '';
   }
 
   async function saveState() {
