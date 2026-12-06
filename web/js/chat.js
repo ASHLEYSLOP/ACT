@@ -816,7 +816,9 @@
     get typing() {
       return !!tw && !tw.done;
     },
-    // For tests (tools/test_js.sh): the parser for the tutor's markup.
+    // For tests: the parser for the tutor's markup (tools/test_js.sh) and the Markdown renderer
+    // (tools/test_render.js).
     parse,
+    md,
   };
 })((window.ACT = window.ACT || {}));

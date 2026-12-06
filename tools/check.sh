@@ -2,13 +2,22 @@
 # ACT's checks, cheapest first: formatting, lints, then tests. Stops at the first failure.
 #   tools/check.sh         check everything
 #   tools/check.sh --fix   apply the formatters first
+#   tools/check.sh --app   also build the app and run the in-app self-tests
 # Needs Rust (Homebrew rustup), Biome and Ruff (brew install biome ruff), and one ./build.sh run
 # first, because compiling the Rust code embeds build.noindex/web.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:$PATH"
 
-if [ "${1:-}" = "--fix" ]; then
+for arg in "$@"; do
+  case "$arg" in
+    --fix) FIX=1 ;;
+    --app) APP=1 ;;
+    *) echo "Unknown option $arg"; exit 1 ;;
+  esac
+done
+
+if [ -n "${FIX:-}" ]; then
   (cd src-tauri && cargo fmt)
   biome format --write
   ruff format tools
@@ -28,5 +37,11 @@ ruff check tools
 echo "== Tests: Rust unit tests, then the JavaScript characterization tests"
 (cd src-tauri && cargo test --quiet)
 tools/test_js.sh
+
+if [ -n "${APP:-}" ]; then
+  echo "== In-app self-tests"
+  ./build.sh > /dev/null
+  tools/selftest.sh tools/test_render.js
+fi
 
 echo "All checks passed."

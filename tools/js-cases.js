@@ -59,6 +59,7 @@ const replies = {
   'replace-lines': '```c file=main.c lines=3-5\n    return 1;\n```',
   'closing-tag': 'Hi <act:emote name="Laugh"></act:emote> there',
   'clear-highlights': '<act:highlight clear="true"/>Cleared.',
+  'tag-in-inline-code': 'To run code, the tutor writes `<act:run/>` in its reply.',
 };
 for (const [name, text] of Object.entries(replies)) {
   cases[`parse-${name}`] = JSON.stringify(ACT.chat.parse(text, false), null, 1);

@@ -1,0 +1,16 @@
+[
+ {
+  "type": "md",
+  "text": "To run code, the tutor writes `"
+ },
+ {
+  "type": "action",
+  "action": {
+   "type": "run"
+  }
+ },
+ {
+  "type": "md",
+  "text": "` in its reply."
+ }
+]
