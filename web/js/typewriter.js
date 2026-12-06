@@ -182,7 +182,9 @@
         if (/[A-Za-z0-9]/.test(s.ch)) {
           this.talk(true);
           const now = performance.now();
-          if (now - this.lastBlip >= BLIP_GAP) {
+          // Blips only while ACT is the front app, like the idle chatter's; the text types on either way
+          // (Ashley's decision, audit ACT-F19).
+          if (document.hasFocus() && now - this.lastBlip >= BLIP_GAP) {
             this.lastBlip = now;
             ACT.sound.blip(this.o.voice);
           }

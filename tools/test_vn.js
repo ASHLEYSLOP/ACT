@@ -1,6 +1,7 @@
 // Self-test of the character mode without Claude (tools/selftest.sh): picks Maya, fakes a streamed tutor
 // reply, and checks the chat typewriter, the code it applies, the sprite's sounds and idle chatter, and
-// that Apply clicked mid-reply leaves the rest typing on screen (audit ACT-F14).
+// that Apply clicked mid-reply leaves the rest typing on screen (audit ACT-F14). With ACT in the
+// background, a reply types out without blips (Ashley's decision, ACT-F19).
 // The timing baselines were measured on Ashley's Mac (December 2026); a run may be a quarter off either way.
 (async () => {
   const { log, wait, until, check } = window.ACT_TEST;
@@ -58,6 +59,9 @@
     })();
     return Promise.resolve(true);
   };
+  // Blips play only while ACT is the front app: the test says it is, so the count doesn't depend on which
+  // window had the focus when the test started.
+  document.hasFocus = () => true;
   let blips = 0;
   const realBlip = ACT.sound.blip;
   ACT.sound.blip = (v) => {
@@ -141,5 +145,19 @@
   );
   await until(() => !ACT.chat.typing, 30000, 'the reply finishes typing');
   check('and finishes on screen', /THE_LAST_WORDS/.test(bubble().innerText), bubble().innerText.slice(-80));
+
+  // ACT in the background: the next reply types out all the same, without a blip (ACT-F19).
+  document.hasFocus = () => false;
+  blips = 0;
+  reply = SUGGESTION;
+  await ACT.chat.send('And once more?');
+  await until(() => ACT.chat.typing, 30000, 'the reply starts typing');
+  await until(() => !ACT.chat.typing, 60000, 'the reply finishes typing');
+  check(
+    'in the background a reply types out without blips',
+    blips === 0 && /THE_LAST_WORDS/.test(bubble().innerText),
+    `${blips} blips: ${bubble().innerText.slice(-80)}`,
+  );
+  delete document.hasFocus;
   log('DONE');
 })();
