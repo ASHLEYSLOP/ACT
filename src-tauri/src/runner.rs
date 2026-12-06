@@ -599,8 +599,13 @@ pub fn stop(only: Option<u64>) {
 fn halt(s: &mut State) -> Option<Arc<Life>> {
     s.run_id += 1;
     let r = s.running.as_mut()?;
-    r.life.state().stop_asked = true;
-    let _ = r.killer.kill();
+    let mut st = r.life.state();
+    st.stop_asked = true;
+    // Once it's reaped, its id may already belong to something else (review FR03).
+    if !st.reaped {
+        let _ = r.killer.kill();
+    }
+    drop(st);
     Some(r.life.clone())
 }
 
