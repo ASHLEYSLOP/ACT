@@ -435,7 +435,10 @@
     if (name === 'realization' || name === 'lightbulb') flash(0.6);
   }
 
+  // With Reduce Motion on (System Settings > Accessibility > Display) there's no white flash, and the CSS
+  // stops the shaking (audit ACT-F12).
   function flash(strength) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     flashEl.style.transition = 'none';
     flashEl.style.opacity = String(strength || 1);
     void flashEl.offsetWidth;

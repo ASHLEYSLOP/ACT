@@ -88,7 +88,7 @@
   function render() {
     const d = draft;
     root.innerHTML = `
-      <div class="pf-card" role="dialog" aria-label="Preferences">
+      <div class="pf-card" role="dialog" aria-modal="true" aria-label="Preferences">
         <div class="pf-head"><span>Preferences</span><button class="pf-x" title="Close (Esc)">×</button></div>
         <div class="pf-body">
           <section>

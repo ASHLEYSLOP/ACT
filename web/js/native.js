@@ -112,7 +112,19 @@
     sync();
   });
 
+  // Something clicked with the mouse that isn't a <button> (a file tab, a lesson, a Problems row): it gets a
+  // role for VoiceOver and a Tab stop, and Return or Space does what a click does (audit ACT-F12).
+  function pressable(el, role, press) {
+    el.setAttribute('role', role);
+    el.tabIndex = 0;
+    el.addEventListener('keydown', (e) => {
+      if (e.target !== el || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      press();
+    });
+  }
+
   ACT.native = { call, on, receive };
   ACT.store = store;
-  ACT.util = { uuid, escapeHTML, imageData };
+  ACT.util = { uuid, escapeHTML, imageData, pressable };
 })((window.ACT = window.ACT || {}));

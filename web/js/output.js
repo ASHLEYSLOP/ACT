@@ -61,19 +61,25 @@
     // The character window follows the space it's given (window size, splitters, the lesson tabs).
     new ResizeObserver(() => fitScene()).observe(root.parentElement);
 
-    tabsEl.querySelectorAll('.ptab').forEach((t) => t.addEventListener('click', () => show(t.dataset.tab)));
+    tabsEl.setAttribute('role', 'tablist');
+    tabsEl.querySelectorAll('.ptab').forEach((t) => {
+      t.addEventListener('click', () => show(t.dataset.tab));
+      ACT.util.pressable(t, 'tab', () => show(t.dataset.tab));
+    });
     root.querySelector('[data-act="clear"]').addEventListener('click', clear);
     root.querySelector('[data-act="ask-error"]').addEventListener('click', () => ACT.app.askAboutProblem());
+    // Typing to the program. If it has just ended, there's no one to read it: that's not an error.
+    const send = (text) => ACT.native.call('run.stdin', { text }).catch(() => {});
     inputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        ACT.native.call('run.stdin', { text: inputEl.value + '\n' });
+        send(`${inputEl.value}\n`);
         inputEl.value = '';
       } else if (e.key === 'd' && e.ctrlKey) {
         e.preventDefault();
-        if (inputEl.value) ACT.native.call('run.stdin', { text: inputEl.value });
+        if (inputEl.value) send(inputEl.value);
         inputEl.value = '';
-        ACT.native.call('run.stdin', { text: '\u0004' });
+        send('\u0004');
       } else if (e.key === 'c' && e.ctrlKey) {
         e.preventDefault();
         ACT.app.stop();
@@ -214,7 +220,10 @@
   }
 
   function show(tab) {
-    tabsEl.querySelectorAll('.ptab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
+    tabsEl.querySelectorAll('.ptab').forEach((t) => {
+      t.classList.toggle('active', t.dataset.tab === tab);
+      t.setAttribute('aria-selected', String(t.dataset.tab === tab));
+    });
     root.querySelectorAll('[data-view]').forEach((v) => {
       v.hidden = v.dataset.view !== tab;
     });

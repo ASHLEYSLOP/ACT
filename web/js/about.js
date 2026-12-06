@@ -8,7 +8,7 @@
     const full = await ACT.native.call('app.version').catch(() => '');
     const short = String(full).replace(/\.0$/, ''); // "0.10.0" -> "0.10"
     root.innerHTML = `
-      <div class="ab-card" role="dialog" aria-label="About Ashley's Code Tutor">
+      <div class="ab-card" role="dialog" aria-modal="true" aria-label="About Ashley's Code Tutor">
         <div class="ab-icon"></div>
         <div class="ab-name">Ashley's Code Tutor</div>
         <div class="ab-short">ACT</div>

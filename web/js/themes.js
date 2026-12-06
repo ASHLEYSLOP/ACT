@@ -333,7 +333,7 @@
     // Object.hasOwn: a hand-edited name like "constructor" mustn't match something every object has.
     current = Object.hasOwn(PALETTES, id) ? id : 'vscode';
     const root = document.documentElement;
-    root.dataset.colors = current;
+    root.dataset.colors = current; // which theme is on, for the self-tests (tools/test_sinks.js)
     KEYS.forEach((k) => root.style.removeProperty(k));
     if (current === 'vscode') return;
     const dark = isDark();

@@ -164,12 +164,6 @@ body.at-select #statusbar {
     transform: translate(64px, 64px);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  #home::before,
-  #select::before {
-    animation: none;
-  }
-}
 .ps-title {
   margin: 0;
   text-align: center;
@@ -896,7 +890,7 @@ body.dragging-h #editor {
 }
 .pbadge {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-fg);
   border-radius: 9px;
   padding: 0 6px;
   font-size: 10px;
@@ -1115,7 +1109,7 @@ body.dragging-h #editor {
 .chat-banner button {
   margin-left: 6px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-fg);
   border: none;
   border-radius: 4px;
   padding: 3px 10px;
@@ -1170,7 +1164,7 @@ body.dragging-h #editor {
 }
 .err-actions button {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-fg);
   border: none;
   border-radius: 4px;
   padding: 3px 10px;
@@ -1324,7 +1318,7 @@ body.dragging-h #editor {
 }
 .cc-apply {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-fg);
   border: none;
   border-radius: 4px;
   padding: 2px 10px;
@@ -1462,7 +1456,7 @@ body.dragging-h #editor {
   border-radius: 50%;
   border: none;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-fg);
   font-size: 16px;
   font-weight: 700;
 }
@@ -1560,7 +1554,7 @@ body.dragging-h #editor {
 .ltab.current .lnum {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-fg);
 }
 .ltext {
   min-width: 0;
@@ -1630,7 +1624,7 @@ body.rail-collapsed #rail-toggle {
 }
 .sb-brand {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-fg);
   font-weight: 600;
   padding: 0 10px;
 }
@@ -1724,7 +1718,7 @@ body.rail-collapsed #rail-toggle {
 }
 .pitem:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-fg);
 }
 
 ::-webkit-scrollbar {
@@ -2052,7 +2046,8 @@ body.rail-collapsed #rail-toggle {
   font: inherit;
   outline: none;
 }
-.pf-col input[type="text"]:focus {
+.pf-col input[type="text"]:focus,
+.pf-inline select:focus {
   border-color: var(--accent);
 }
 .pf-btns {
@@ -2072,7 +2067,7 @@ body.rail-collapsed #rail-toggle {
 .pf-btn.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-fg);
 }
 .pf-note {
   font-size: 12px;
@@ -2119,6 +2114,9 @@ body.rail-collapsed #rail-toggle {
 }
 .icon-pick .icon-choice.selected {
   outline-color: var(--accent);
+}
+.icon-pick .icon-choice:focus-visible:not(.selected) {
+  outline-color: var(--fg-dim);
 }
 .icon-pick canvas,
 .icon-pick img {
@@ -2333,4 +2331,29 @@ body.rail-collapsed #rail-toggle {
   background: var(--err);
   border-color: var(--err);
   color: #fff;
+}
+
+/* Keyboard focus on the controls that aren't buttons (file and panel tabs, lessons, Problems rows, menu
+   items): shown only when the keyboard moved it there (audit ACT-F12). */
+[role="tab"]:focus-visible,
+[role="button"]:focus-visible,
+[role="menuitem"]:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* Reduce Motion (System Settings > Accessibility > Display): no scrolling backgrounds, bobbing cursor,
+   sliding or flashing cards, or shaking screen (audit ACT-F12). scene.js skips the white flash. Last in
+   the file, so it wins over the rules that start these animations. */
+@media (prefers-reduced-motion: reduce) {
+  #home::before,
+  #select::before,
+  .hm-row.is-cursor .hm-cursor,
+  .sel-card.from-right > *,
+  .sel-card.from-left > *,
+  .sel-card.chosen,
+  .vn-screen.shake,
+  .vn-screen.shake2 {
+    animation: none;
+  }
 }

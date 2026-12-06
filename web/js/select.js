@@ -159,12 +159,7 @@
 
   function onKey(e) {
     if (!document.body.classList.contains('at-select')) return;
-    if (
-      document.querySelector('.ui-dialog') ||
-      !document.getElementById('prefs').hidden ||
-      !document.getElementById('about').hidden
-    )
-      return;
+    if (ACT.ui.modalOpen()) return;
     // Typing Special Instructions: keys stay in the box (⌘Return starts, Esc leaves the box).
     if (e.target && e.target.id === 'sel-instr') {
       if (e.key === 'Enter' && e.metaKey) {

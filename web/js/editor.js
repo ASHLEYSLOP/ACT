@@ -153,20 +153,31 @@
         .join('') +
       '<div class="tab-add" title="New File (⌘N)">+</div><div class="tab-fill"></div>' +
       `<button class="tab-action ${minimapOn ? 'on' : ''}" data-act="minimap" title="${minimapOn ? 'Hide' : 'Show'} the minimap" aria-label="Toggle the minimap">${MINIMAP_ICON}</button>`;
-    tabsEl.querySelectorAll('.tab').forEach((t) =>
-      t.addEventListener('mousedown', (e) => {
-        if (e.target.dataset.close) return;
+    const pressable = ACT.util.pressable;
+    tabsEl.setAttribute('role', 'tablist');
+    tabsEl.querySelectorAll('.tab').forEach((t) => {
+      const open = () => {
         setActive(t.dataset.file);
         editor.focus();
-      }),
-    );
-    tabsEl.querySelectorAll('.tclose').forEach((x) =>
+      };
+      t.addEventListener('mousedown', (e) => {
+        if (!e.target.dataset.close) open();
+      });
+      pressable(t, 'tab', open);
+      t.setAttribute('aria-selected', String(t.dataset.file === active));
+    });
+    tabsEl.querySelectorAll('.tclose').forEach((x) => {
       x.addEventListener('click', (e) => {
         e.stopPropagation();
         ACT.app.deleteFile(x.dataset.close);
-      }),
-    );
-    tabsEl.querySelector('.tab-add').addEventListener('click', () => ACT.app.newFile());
+      });
+      pressable(x, 'button', () => ACT.app.deleteFile(x.dataset.close));
+      x.setAttribute('aria-label', x.title);
+    });
+    const add = tabsEl.querySelector('.tab-add');
+    add.addEventListener('click', () => ACT.app.newFile());
+    pressable(add, 'button', () => ACT.app.newFile());
+    add.setAttribute('aria-label', 'New File');
     tabsEl.querySelector('[data-act="minimap"]').addEventListener('click', () => {
       ACT.app.toggleMinimap();
       editor.focus();

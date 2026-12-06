@@ -258,7 +258,7 @@
       </div>
       <div class="chat-banner" hidden></div>
       <div class="chat-list"></div>
-      <div class="chat-status" hidden></div>
+      <div class="chat-status" role="status" aria-live="polite" hidden></div>
       <div class="chat-compose">
         <textarea rows="1" aria-label="Message the tutor"></textarea>
         <button class="send" title="Send (Return)">↑</button>

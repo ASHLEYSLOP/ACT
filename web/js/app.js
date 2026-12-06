@@ -137,6 +137,9 @@
   }
 
   function menu(action) {
+    // While a dialog, Preferences or About is open, only zooming works: a shortcut used to open a second
+    // dialog on top of the first (audit ACT-F08).
+    if (ACT.ui.modalOpen() && !action.startsWith('zoom')) return null;
     switch (action) {
       case 'home':
         return showHome();
@@ -568,7 +571,11 @@
       </div>`;
       })
       .join('');
-    rail.querySelectorAll('.ltab').forEach((t) => t.addEventListener('click', () => switchLesson(t.dataset.id)));
+    rail.querySelectorAll('.ltab').forEach((t) => {
+      t.addEventListener('click', () => switchLesson(t.dataset.id));
+      ACT.util.pressable(t, 'button', () => switchLesson(t.dataset.id));
+      if (t.dataset.id === lessonId) t.setAttribute('aria-current', 'step');
+    });
     const cur = rail.querySelector('.ltab.current');
     if (cur) cur.scrollIntoView({ block: 'nearest' });
     const done = Object.keys(state.done).filter((k) => lessonById(k)).length;
@@ -975,19 +982,31 @@
     closePopup();
     popup = document.createElement('div');
     popup.className = 'popup';
+    popup.setAttribute('role', 'menu');
     popup.innerHTML = items.map((it, i) => `<div class="pitem" data-i="${i}">${esc(it.label)}</div>`).join('');
     document.body.appendChild(popup);
     const r = anchor.getBoundingClientRect();
     popup.style.top = `${r.bottom + 4}px`;
     popup.style.left = `${Math.max(8, r.right - popup.offsetWidth)}px`;
-    popup.querySelectorAll('.pitem').forEach((p) =>
+    popup.querySelectorAll('.pitem').forEach((p) => {
+      const choose = () => {
+        closePopup();
+        items[+p.dataset.i].run();
+      };
       p.addEventListener('mousedown', (e) => {
         e.preventDefault();
-        const it = items[+p.dataset.i];
+        choose();
+      });
+      ACT.util.pressable(p, 'menuitem', choose);
+    });
+    // Opened from the keyboard, the menu takes the focus; Escape closes it.
+    if (anchor.matches(':focus-visible')) popup.querySelector('.pitem')?.focus();
+    popup.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
         closePopup();
-        it.run();
-      }),
-    );
+        anchor.focus();
+      }
+    });
   }
   function closePopup() {
     if (popup) {
