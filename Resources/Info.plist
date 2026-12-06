@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <!-- build.sh sets CFBundleIdentifier from src-tauri/tauri.conf.json and the version numbers from
+       src-tauri/Cargo.toml, so they're defined in one place each. -->
   <key>CFBundleName</key><string>ACT</string>
   <key>CFBundleDisplayName</key><string>ACT</string>
   <key>CFBundleIdentifier</key><string>local.act.codetutor</string>

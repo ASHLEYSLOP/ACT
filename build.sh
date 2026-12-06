@@ -40,10 +40,13 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp src-tauri/target/release/act "$APP/Contents/MacOS/ACT"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-# The version lives in one place, src-tauri/Cargo.toml.
+# The version lives in one place, src-tauri/Cargo.toml, and the bundle id in src-tauri/tauri.conf.json
+# (Tauri keeps the window's place in a folder named after it).
 VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$VERSION" "$APP/Contents/Info.plist"
+BUNDLE_ID=$(python3 -I -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["identifier"])')
+plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$APP/Contents/Info.plist"
 # The tutor's reference library (lesson roadmaps + researched notes).
 K="$APP/Contents/Resources/knowledge"
 mkdir -p "$K/genesis" "$K/nes"

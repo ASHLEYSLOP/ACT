@@ -1,12 +1,21 @@
-//! ACT's data folder: ~/Library/Application Support/ACT on a Mac (%APPDATA%\ACT on Windows).
-//!   settings.json                       model, effort, theme, last track
-//!   tracks/<track>/state.json           current lesson, finished lessons, added lessons, tutor session id
+//! ACT's data folder: ~/Library/Application Support/ACT on a Mac (%APPDATA%\ACT on Windows; ACT_DATA_DIR
+//! points tests at another folder). Everything the learner makes is here:
+//!   settings.json                       preferences: name and avatar, the tutor's model and effort, skill
+//!                                       level, colors, sounds, editor and terminal options, last course
+//!   tracks/<track>/state.json           current lesson, started and finished lessons, added lessons, the
+//!                                       chosen tutor character, the tutor's conversation id
 //!   tracks/<track>/chat.json            the tutor conversation
 //!   tracks/<track>/lessons/<n>/...      the learner's files for each lesson
 //!   tutor/                              the tutor's working folder (Claude Code runs here)
 //!   tutor/knowledge/                    reference library copied from the app on every launch
 //!   builds/                             compiler output
 //!   app-icon.png                        the app icon picked in Preferences
+//! Three more places hold ACT's things, written by others and not moved by ACT_DATA_DIR (audit
+//! ACT-B14):
+//!   ~/Library/Application Support/local.act.codetutor/.window-state.json   the window's size and place
+//!                                       (Tauri's window-state plugin, under the bundle id)
+//!   ~/Library/WebKit/local.act.codetutor/  the page's localStorage: the pane sizes ("act.layout")
+//!   ~/.claude/projects/<the tutor folder's path>/  Claude Code's own copy of each tutor conversation
 
 use std::fs;
 use std::io::{self, Write};
