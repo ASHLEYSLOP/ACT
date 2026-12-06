@@ -1137,13 +1137,13 @@
       messages.push(b.msg);
       listEl.appendChild(renderMessage(b.msg));
     }
-    let shown = text;
+    let said = text;
     // The friendly line comes first, with Claude Code's own message after it (audit ACT-B11).
     if (ev.code === 'signed-out') {
-      shown = `Claude Code is signed out. ${text}`;
+      said = `Claude Code is signed out. ${text}`;
       ACT.app.checkClaude();
-    } else if (ev.code === 'busy') shown = `Claude is busy or your plan's limit was reached. ${text}`;
-    const err = { role: 'error', text: shown, retry: !!b, id: ACT.util.uuid(), at: Date.now() };
+    } else if (ev.code === 'busy') said = `Claude is busy or your plan's limit was reached. ${text}`;
+    const err = { role: 'error', text: said, retry: !!b, id: ACT.util.uuid(), at: Date.now() };
     lastFailed = b;
     messages.push(err);
     listEl.appendChild(renderMessage(err));
