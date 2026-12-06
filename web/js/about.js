@@ -49,5 +49,5 @@
     }
   }
 
-  ACT.about = { show, hide };
+  ACT.about = { show };
 })((window.ACT = window.ACT || {}));

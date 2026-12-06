@@ -32,9 +32,11 @@ from collections import Counter
 from pathlib import Path
 from PIL import Image, ImageChops
 
+if len(sys.argv) not in (3, 4):
+    raise SystemExit("Usage: python3 tools/slice_sprites.py <slice.json> <output folder> [preview.png]")
 cfg_path, out_dir = Path(sys.argv[1]), Path(sys.argv[2])
 preview_path = Path(sys.argv[3]) if len(sys.argv) > 3 else None
-cfg = json.loads(cfg_path.read_text())
+cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
 sheet = Image.open(cfg_path.parent / cfg["sheet"]).convert("RGB")
 W, H = sheet.size
 bg = tuple(cfg["background"]) if cfg.get("background") else Counter(sheet.getdata()).most_common(1)[0][0]
@@ -158,7 +160,7 @@ for em in emotions:
         # Frames of one expression are cut to the same size on the sheet, so start from the
         # bottom-centre guess and let the pixel match settle it.
         guess = bottom_center_guess(fbox, box)
-        (ox, oy), score = register(first, f, guess, 12)
+        (ox, oy), _score = register(first, f, guess, 12)
         em["offsets"].append((ox, oy))
 
 # Offset of each expression's first frame relative to the reference expression.
@@ -229,7 +231,7 @@ for ei, em in enumerate(emotions):
     if bad:
         sys.exit(f"{e['name']}: frame numbers {bad} don't exist (it has {n} frames)")
     meta["emotions"][e["name"]] = entry
-(out_dir / "atlas.json").write_text(json.dumps(meta, indent=1) + "\n")
+(out_dir / "atlas.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")
 
 # ---- avatar: a face crop at the sheet's own pixel size ----
 av = cfg["avatar"]

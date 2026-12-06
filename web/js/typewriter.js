@@ -12,7 +12,7 @@
   const CONTAINERS = /^(UL|OL|BLOCKQUOTE|TABLE|TBODY|THEAD|TR|DIV)$/;
   const BLOCK_PAUSE = 420; // between paragraphs, like turning a page in the games
   const ATOM_PAUSE = 380; // after a code card or chip appears
-  const BLIP_GAP = 55; // at most one blip this often (the blip itself is ~50 ms)
+  const BLIP_GAP = ACT.scene.BLIP_GAP; // at most one voice blip this often (scene.js)
 
   class Typewriter {
     // opts: { bubble, voice, onTalk(bool), onEvent({type, name}), onAction(idx) -> Promise,

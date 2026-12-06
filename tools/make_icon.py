@@ -10,11 +10,12 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 root = Path(__file__).resolve().parent.parent
-src = (root / "web/js/appicon.js").read_text()
+src = (root / "web/js/appicon.js").read_text(encoding="utf-8")
 block = src[src.index("const MASK = [") :]
 mask = re.findall(r"'([.#]{56})'", block[: block.index("];")])
 N = 56
-assert len(mask) == N
+if len(mask) != N:  # a real check: `python -O` skips asserts
+    raise SystemExit(f"web/js/appicon.js: MASK has {len(mask)} rows of 56, not {N}")
 BG, FILL, DARK = (0x6A, 0x3F, 0x9E), (0xFF, 0xD8, 0x4A), (0x22, 0x1F, 0x5C)
 
 letters = [[c == "#" for c in row] for row in mask]

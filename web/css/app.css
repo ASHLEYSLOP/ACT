@@ -37,6 +37,13 @@
   --mark-purple: #c586c0;
   color-scheme: dark;
 }
+/* The colors of C, C++ and assembly, in every theme: file tab icons and the course tiles (audit ACT-F18). */
+:root {
+  --lang-c: #519aba;
+  --lang-cpp: #a074c4;
+  --lang-asm: #cc6d2e;
+  --lang-other: #8b8b8b;
+}
 :root[data-theme="light"] {
   --bg: #ffffff;
   --bg-side: #f8f8f8;
@@ -117,16 +124,25 @@ button {
 /* One pixel of these screens is 2 points: the font is drawn at 16, 32 or 64 points, without smoothing. */
 #home,
 #select {
+  /* These screens' own palette, the same in every theme (audit ACT-F27). */
+  --ps-bg: #141a4a;
+  --ps-ink: #fff;
+  --ps-gold: #ffe680; /* what's chosen or under the cursor */
+  --ps-muted: #8f95c8;
+  --ps-soft: #c9cdf0; /* descriptions */
+  --ps-shadow: #05061a;
+  --ps-line: #a9aedb;
+  --ps-well: #4b5190;
   position: fixed;
   inset: 0;
   display: none;
-  background: #141a4a;
-  color: #fff;
+  background: var(--ps-bg);
+  color: var(--ps-ink);
   font:
     16px / 24px "DotGothic16",
     monospace;
   -webkit-font-smoothing: none;
-  text-shadow: 2px 2px 0 #05061a;
+  text-shadow: 2px 2px 0 var(--ps-shadow);
 }
 #home {
   overflow: auto;
@@ -175,7 +191,7 @@ body.at-select #statusbar {
 /* A see-through box: black pixels checkered with clear ones, a light border between two dark lines,
    and each corner notched by one pixel. .is-lit makes the border gold. */
 .ps-box {
-  --line: #a9aedb;
+  --line: var(--ps-line);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -186,9 +202,9 @@ body.at-select #statusbar {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E")
     0 0 / 4px 4px;
   box-shadow:
-    inset 0 0 0 2px #05061a,
+    inset 0 0 0 2px var(--ps-shadow),
     inset 0 0 0 4px var(--line),
-    inset 0 0 0 6px #05061a;
+    inset 0 0 0 6px var(--ps-shadow);
   clip-path: polygon(
     2px 0,
     calc(100% - 2px) 0,
@@ -205,7 +221,7 @@ body.at-select #statusbar {
   );
 }
 .ps-box.is-lit {
-  --line: #ffe680;
+  --line: var(--ps-gold);
 }
 
 /* Select A Course */
@@ -249,7 +265,7 @@ body.at-select #statusbar {
   }
 }
 .hm-row.is-cursor .ps-box {
-  --line: #ffe680;
+  --line: var(--ps-gold);
 }
 .hm-course {
   cursor: pointer;
@@ -262,7 +278,7 @@ body.at-select #statusbar {
   place-items: center;
   background: var(--c);
   box-shadow:
-    inset 0 0 0 2px #05061a,
+    inset 0 0 0 2px var(--ps-shadow),
     inset 0 0 0 4px rgba(255, 255, 255, 0.35);
   clip-path: polygon(
     2px 0,
@@ -284,21 +300,21 @@ body.at-select #statusbar {
   min-width: 0;
 }
 .hm-blurb {
-  color: #c9cdf0;
+  color: var(--ps-soft);
 }
 .hm-meta {
   margin-top: 4px;
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #8f95c8;
+  color: var(--ps-muted);
 }
 .hm-bar {
   flex: none;
   width: 96px;
   height: 8px;
-  background: #05061a;
-  box-shadow: 0 0 0 2px #4b5190;
+  background: var(--ps-shadow);
+  box-shadow: 0 0 0 2px var(--ps-well);
 }
 .hm-bar i {
   display: block;
@@ -307,10 +323,10 @@ body.at-select #statusbar {
 }
 .hm-go {
   flex: none;
-  color: #8f95c8;
+  color: var(--ps-muted);
 }
 .hm-row.is-cursor .hm-go {
-  color: #ffe680;
+  color: var(--ps-gold);
 }
 .hm-skill {
   flex-wrap: wrap;
@@ -318,7 +334,7 @@ body.at-select #statusbar {
 }
 .hm-label {
   width: 64px;
-  color: #ffe680;
+  color: var(--ps-gold);
 }
 .hm-levels {
   display: flex;
@@ -328,25 +344,25 @@ body.at-select #statusbar {
   background: none;
   border: none;
   padding: 0 8px;
-  color: #8f95c8;
+  color: var(--ps-muted);
   text-shadow: inherit;
 }
 .hm-level:hover {
-  color: #fff;
+  color: var(--ps-ink);
 }
 .hm-level.on {
-  color: #fff;
-  box-shadow: inset 0 -2px 0 #ffe680;
+  color: var(--ps-ink);
+  box-shadow: inset 0 -2px 0 var(--ps-gold);
 }
 .hm-skill-blurb {
   width: 100%;
   padding-left: 80px;
-  color: #c9cdf0;
+  color: var(--ps-soft);
 }
 .hm-hint {
   margin-top: 20px;
   text-align: center;
-  color: #8f95c8;
+  color: var(--ps-muted);
 }
 
 /* Select A Tutor: a carousel of cards */
@@ -375,15 +391,15 @@ body.at-select #statusbar {
   background: none;
   border: none;
   padding: 0;
-  color: #8f95c8;
+  color: var(--ps-muted);
   text-shadow: inherit;
 }
 .sel-back:hover {
-  color: #fff;
+  color: var(--ps-ink);
 }
 .sel-track {
   margin-left: auto;
-  color: #ffe680;
+  color: var(--ps-gold);
 }
 .sel-stage {
   flex: 1;
@@ -409,7 +425,7 @@ body.at-select #statusbar {
 }
 .sel-style {
   min-height: 24px;
-  color: #ffe680;
+  color: var(--ps-gold);
 }
 .sel-art {
   position: relative;
@@ -429,7 +445,7 @@ body.at-select #statusbar {
   place-items: center;
   font-size: 64px;
   line-height: 72px;
-  color: #8f95c8;
+  color: var(--ps-muted);
 }
 .sel-side {
   flex: none;
@@ -452,7 +468,7 @@ body.at-select #statusbar {
 .sel-q {
   font-size: 32px;
   line-height: 40px;
-  color: #8f95c8;
+  color: var(--ps-muted);
 }
 .sel-arrow {
   flex: none;
@@ -472,18 +488,18 @@ body.at-select #statusbar {
   height: 14px;
   padding: 0;
   border: none;
-  background: #4b5190;
-  box-shadow: inset 0 0 0 2px #05061a;
+  background: var(--ps-well);
+  box-shadow: inset 0 0 0 2px var(--ps-shadow);
 }
 .sel-dot.on {
-  background: #ffe680;
+  background: var(--ps-gold);
 }
 .sel-blurb {
   width: min(760px, 100%);
   min-height: 48px;
   margin: 0 auto 14px;
   text-align: center;
-  color: #c9cdf0;
+  color: var(--ps-soft);
 }
 .sel-bottom {
   display: flex;
@@ -498,10 +514,10 @@ body.at-select #statusbar {
   padding: 16px 20px 18px;
 }
 .sel-gold {
-  color: #ffe680;
+  color: var(--ps-gold);
 }
 .sel-for {
-  color: #8f95c8;
+  color: var(--ps-muted);
 }
 .sel-instr textarea {
   display: block;
@@ -512,16 +528,16 @@ body.at-select #statusbar {
   resize: none;
   border: none;
   outline: none;
-  background: #05061a;
-  box-shadow: inset 0 0 0 2px #4b5190;
-  color: #fff;
+  background: var(--ps-shadow);
+  box-shadow: inset 0 0 0 2px var(--ps-well);
+  color: var(--ps-ink);
   font: inherit;
   text-shadow: none;
   user-select: text;
   -webkit-user-select: text;
 }
 .sel-instr textarea:focus {
-  box-shadow: inset 0 0 0 2px #ffe680;
+  box-shadow: inset 0 0 0 2px var(--ps-gold);
 }
 .sel-instr textarea:disabled {
   opacity: 0.4;
@@ -530,7 +546,7 @@ body.at-select #statusbar {
   padding: 12px 30px;
 }
 .sel-start:hover:not(:disabled) {
-  --line: #ffe680;
+  --line: var(--ps-gold);
 }
 .sel-start:disabled {
   opacity: 0.4;
@@ -539,7 +555,7 @@ body.at-select #statusbar {
 .sel-hint {
   margin-top: auto;
   text-align: center;
-  color: #8f95c8;
+  color: var(--ps-muted);
 }
 /* Turning the carousel: the big card's contents slide in from the side they came from, in steps. */
 .sel-card.from-right > * {
@@ -723,6 +739,17 @@ body.rail-collapsed #workspace {
     monospace;
   min-width: 14px;
   text-align: center;
+  color: var(--lang-other);
+}
+.ficon.act-c {
+  color: var(--lang-c);
+}
+.ficon.act-cpp {
+  color: var(--lang-cpp);
+}
+.ficon.m68k,
+.ficon.asm6502 {
+  color: var(--lang-asm);
 }
 .tname {
   flex: 1;

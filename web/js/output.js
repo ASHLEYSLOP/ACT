@@ -395,7 +395,6 @@
   ACT.output = {
     init,
     show,
-    clear,
     setScene,
     begin,
     setRunId,

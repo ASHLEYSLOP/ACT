@@ -3,10 +3,17 @@
 (function (ACT) {
   const esc = (s) => ACT.util.escapeHTML(s);
   const TRACKS = {
-    c: { lang: 'c', file: 'main.c', icon: 'C', color: '#519aba', runnable: true },
-    cpp: { lang: 'cpp', file: 'main.cpp', icon: 'C++', color: '#a074c4', runnable: true },
+    c: { lang: 'c', file: 'main.c', icon: 'C', color: 'var(--lang-c)', runnable: true },
+    cpp: { lang: 'cpp', file: 'main.cpp', icon: 'C++', color: 'var(--lang-cpp)', runnable: true },
     sgdk: { lang: 'sgdk', file: 'main.c', icon: 'SG', color: '#e06c75', runnable: false, console: 'genesis' },
-    m68k: { lang: 'm68k', file: 'main.asm', icon: '68K', color: '#cc6d2e', runnable: false, console: 'genesis' },
+    m68k: {
+      lang: 'm68k',
+      file: 'main.asm',
+      icon: '68K',
+      color: 'var(--lang-asm)',
+      runnable: false,
+      console: 'genesis',
+    },
     nes: { lang: 'asm6502', file: 'main.s', icon: 'NES', color: '#e5484d', runnable: false, console: 'nes' },
   };
   const ORDER = ['c', 'cpp', 'sgdk', 'm68k', 'nes'];
@@ -867,7 +874,7 @@
   }
 
   function stop() {
-    ACT.native.call('run.stop');
+    ACT.native.call('run.stop').catch((e) => console.error(e));
   }
 
   function setRunning(on) {
@@ -1098,6 +1105,7 @@
     lessonById,
     currentLessonId,
     currentTrackId: () => trackId,
+    currentTrackLang: () => (trackId ? TRACKS[trackId].lang : null),
     saveAwayReply,
     recordReply,
     trackState,
@@ -1109,7 +1117,6 @@
     validName,
     fileProblem,
     fileIsEmpty,
-    askAboutSelection,
     askAboutProblem,
     newFile,
     deleteFile,

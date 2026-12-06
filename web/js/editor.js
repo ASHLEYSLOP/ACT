@@ -128,12 +128,8 @@
   }
 
   function fileIcon(name) {
-    const ext = (name.split('.').pop() || '').toLowerCase();
-    if (ext === 'c') return '<span class="ficon" style="color:#519aba">C</span>';
-    if (['cpp', 'cc', 'cxx'].includes(ext)) return '<span class="ficon" style="color:#a074c4">C++</span>';
-    if (['h', 'hpp', 'hh'].includes(ext)) return '<span class="ficon" style="color:#a074c4">h</span>';
-    if (['asm', 's', '68k', 'i', 'inc'].includes(ext)) return '<span class="ficon" style="color:#cc6d2e">ASM</span>';
-    return '<span class="ficon" style="color:#8b8b8b">≡</span>';
+    const k = ACT.languages.fileKind(name, trackLang);
+    return `<span class="ficon ${k.lang}">${k.icon}</span>`;
   }
 
   // The minimap button at the right end of the file tabs (a small page with lines and a view box).
@@ -289,6 +285,8 @@
     return { file: name, startLine, endLine };
   }
 
+  const FLASH_MS = 1800; // how long the tutor's new code stays lit
+
   function flash(name, s, e) {
     const m = models[name];
     if (!m) return;
@@ -300,7 +298,7 @@
     ]);
     setTimeout(() => {
       if (!m.isDisposed()) flashIds[name] = m.deltaDecorations(flashIds[name] || [], []);
-    }, 1800);
+    }, FLASH_MS);
   }
 
   // The tutor's teaching highlights. They stay until cleared and move with edits.

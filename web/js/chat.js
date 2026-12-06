@@ -149,6 +149,11 @@
   function setupMarked() {
     if (markedReady || !window.marked) return;
     markedReady = true;
+    // These overrides use marked 12's renderer API, where each method gets plain values (the HTML, the code
+    // and its info string, a link's href, title and text). From marked 13 on they get token objects
+    // instead: after an upgrade, html() would stop escaping raw HTML (DOMPurify would still remove anything
+    // harmful) and links would render as [object Object] (audit ACT-F23). tools/test_render.js checks links
+    // and pictures, so it would fail.
     window.marked.use({
       gfm: true,
       breaks: true,
@@ -231,7 +236,7 @@
   function colorize(el) {
     if (!monaco) return;
     el.querySelectorAll('code[data-lang]:not([data-colored])').forEach((c) => {
-      const lang = ACT.languages.languageForFence(c.dataset.lang);
+      const lang = ACT.languages.languageForFence(c.dataset.lang, ACT.app.currentTrackLang());
       c.dataset.colored = '1';
       if (!lang) return;
       monaco.editor
@@ -281,7 +286,8 @@
     });
     inputEl.addEventListener('input', grow);
     sendBtn.addEventListener('click', submit);
-    stopBtn.addEventListener('click', () => busy && ACT.native.call('tutor.stop', { id: busy.id }));
+    // Nothing to do if the reply ended just before the click.
+    stopBtn.addEventListener('click', () => busy && ACT.native.call('tutor.stop', { id: busy.id }).catch(() => {}));
     modelSel.addEventListener('change', () => ACT.app.saveSettings({ model: modelSel.value }));
     effortSel.addEventListener('change', () => ACT.app.saveSettings({ effort: effortSel.value }));
     root.querySelector('.chat-menu').addEventListener('click', (e) => menu(e.currentTarget));
@@ -571,6 +577,9 @@
 
   function renderAction(a, msg, idx, streaming) {
     const st = (msg.actions && msg.actions[idx]) || {};
+    // An action that failed says so, with why on hover; it used to look done (audit ACT-F20). A failed
+    // run has its own chip.
+    const failed = (text) => `<span class="chip away" data-act="${idx}" title="${esc(st.error)}">⚠ ${text}</span>`;
     switch (a.type) {
       case 'code': {
         let where = a.lines ? ` · lines ${esc(a.lines)}` : a.after != null ? ` · after line ${esc(a.after)}` : '';
@@ -607,12 +616,15 @@
           return `<span class="chip away" data-act="${idx}" title="The terminal says why">▶ Couldn't run your code</span>`;
         return `<span class="chip" data-act="${idx}">▶ Ran your code</span>`;
       case 'lesson':
+        if (st.error) return failed(`Couldn't open ${esc(lessonTitle(a.id))}`);
         return `<span class="chip" data-act="${idx}" data-do="lesson" data-id="${esc(a.id || '')}">→ ${esc(lessonTitle(a.id))}</span>`;
       case 'complete':
+        if (st.error) return failed(`Couldn't mark ${esc(lessonTitle(a.id))} finished`);
         return `<span class="chip ok" data-act="${idx}">✓ Finished ${esc(lessonTitle(a.id))}</span>`;
       case 'add-lesson':
         if (st.away)
           return `<span class="chip away" data-act="${idx}" title="You had left the course, so this lesson wasn't added">＋ Suggested lesson: ${esc(a.title || '')}</span>`;
+        if (st.error) return failed(`Couldn't add the lesson ${esc(a.title || '')}`);
         return `<span class="chip" data-act="${idx}">＋ New lesson: ${esc(a.title || '')}</span>`;
       case 'emote':
       case 'sfx':

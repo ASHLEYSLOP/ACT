@@ -68,7 +68,6 @@
     'fix16',
     'fix32',
     'Sprite',
-    'bool',
   ];
   const C_CONSTANTS = ['NULL', 'true', 'false', 'EOF', 'stdin', 'stdout', 'stderr'];
 
@@ -149,7 +148,7 @@
           [/^(\s*#\s*include)(\s*)(<[^>]*>|"[^"]*")/, ['keyword.directive', '', 'string']],
           [/^\s*#\s*[a-zA-Z_]+/, 'keyword.directive'],
           { include: '@whitespace' },
-          cpp ? [/R"\(/, 'string', '@rawstring'] : [/(?!x)x/, ''],
+          ...(cpp ? [[/R"\(/, 'string', '@rawstring']] : []), // C++ raw strings, R"(...)"
           [/[a-zA-Z_]\w*(?=\s*::)/, { cases: { '@namespaces': 'type.namespace', '@default': 'type' } }],
           [
             /[a-zA-Z_]\w*(?=\s*\()/,
@@ -228,7 +227,7 @@
     'dc|ds|dcb|equ|equs|set|rs|rsset|rsreset|rsalign|include|incbin|binclude|macro|endm|endmacro|' +
     'rept|endr|if|ifdef|ifndef|ifeq|ifne|ifgt|iflt|else|elseif|endif|endc|even|align|cnop|org|section|opt|xdef|xref|' +
     'end|struct|endstruct|local|padding|while|endw|shift|mexit|fatal|warning|inform|phase|dephase|cpu|supmode|listing|' +
-    'save|restore|function|obj|objend|output|dephase|charset';
+    'save|restore|function|obj|objend|output|charset';
 
   const m68k = {
     defaultToken: '',
@@ -304,18 +303,37 @@
     { token: 'delimiter', foreground: '000000' },
   ];
 
+  // Every kind of file ACT knows, in one place (audit ACT-F18: there were four lists, and they'd drifted).
+  // lang: its editor language. Headers are C's, or C++'s in the C++ course; assembly is 68000 assembly,
+  // or 6502 in the NES course. icon: its file tab's label (colored by language in app.css).
+  const FILE_KINDS = [
+    { ext: ['c'], lang: 'act-c', icon: 'C' },
+    { ext: ['h'], lang: 'act-c', cpp: 'act-cpp', icon: 'h' },
+    { ext: ['cpp', 'cc', 'cxx'], lang: 'act-cpp', icon: 'C++' },
+    { ext: ['hpp', 'hh'], lang: 'act-cpp', icon: 'h' },
+    { ext: ['asm', 's', '68k', 'i', 'inc'], lang: 'm68k', nes: 'asm6502', icon: 'ASM' },
+    { ext: ['s65', 'ca65'], lang: 'asm6502', icon: 'ASM' },
+    { ext: ['md'], lang: 'markdown', icon: '≡' },
+  ];
+
+  // A file's kind in a course (trackLang: the course's language, as in app.js's TRACKS).
+  function fileKind(name, trackLang) {
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    const k = FILE_KINDS.find((f) => f.ext.includes(ext));
+    if (!k) return { lang: 'plaintext', icon: '≡' };
+    const lang = (trackLang === 'cpp' && k.cpp) || (trackLang === 'asm6502' && k.nes) || k.lang;
+    return { lang, icon: k.icon };
+  }
+
   function register(monaco) {
     const langs = [
-      ['act-c', ['.c', '.h'], cLike(C_CONTROL, C_STORAGE, C_TYPES, C_CONSTANTS, [], false)],
-      [
-        'act-cpp',
-        ['.cpp', '.cc', '.cxx', '.hpp', '.hh'],
-        cLike(CPP_CONTROL, CPP_STORAGE, CPP_TYPES, CPP_CONSTANTS, CPP_NAMESPACES, true),
-      ],
-      ['m68k', ['.asm', '.s', '.68k', '.i', '.inc'], m68k],
-      ['asm6502', ['.s65', '.ca65'], asm6502],
+      ['act-c', cLike(C_CONTROL, C_STORAGE, C_TYPES, C_CONSTANTS, [], false)],
+      ['act-cpp', cLike(CPP_CONTROL, CPP_STORAGE, CPP_TYPES, CPP_CONSTANTS, CPP_NAMESPACES, true)],
+      ['m68k', m68k],
+      ['asm6502', asm6502],
     ];
-    for (const [id, extensions, def] of langs) {
+    for (const [id, def] of langs) {
+      const extensions = FILE_KINDS.filter((k) => k.lang === id).flatMap((k) => k.ext.map((e) => `.${e}`));
       monaco.languages.register({ id, extensions });
       monaco.languages.setMonarchTokensProvider(id, def);
     }
@@ -467,23 +485,18 @@
 
   // Which editor language a file name uses.
   function languageFor(name, trackLang) {
-    const ext = (name.split('.').pop() || '').toLowerCase();
-    if (['asm', 's', '68k', 'i', 'inc'].includes(ext)) return trackLang === 'asm6502' ? 'asm6502' : 'm68k';
-    if (['s65', 'ca65'].includes(ext)) return 'asm6502';
-    if (['cpp', 'cc', 'cxx', 'hpp', 'hh'].includes(ext)) return 'act-cpp';
-    if (ext === 'h') return trackLang === 'cpp' ? 'act-cpp' : 'act-c';
-    if (ext === 'c') return 'act-c';
-    if (ext === 'md') return 'markdown';
-    return 'plaintext';
+    return fileKind(name, trackLang).lang;
   }
 
-  // Language names used on fenced code blocks in chat.
-  function languageForFence(name) {
+  // Language names used on fenced code blocks in chat. A plain "asm" or "s" is the course's assembly: 6502
+  // in the NES course (it used to be colored as 68000 there).
+  function languageForFence(name, trackLang) {
     const n = String(name || '').toLowerCase();
     if (['c', 'h'].includes(n)) return 'act-c';
     if (['cpp', 'c++', 'cc', 'hpp', 'cxx'].includes(n)) return 'act-cpp';
     if (['6502', 'asm6502', 'ca65', 'nes', 's65'].includes(n)) return 'asm6502';
-    if (['asm', 'm68k', '68k', 's', '68000', 'assembly', 'asm68k'].includes(n)) return 'm68k';
+    if (['asm', 's', 'assembly'].includes(n)) return trackLang === 'asm6502' ? 'asm6502' : 'm68k';
+    if (['m68k', '68k', '68000', 'asm68k'].includes(n)) return 'm68k';
     return null;
   }
 
@@ -496,5 +509,12 @@
     plaintext: 'Plain Text',
   };
 
-  ACT.languages = { register, languageFor, languageForFence, LABELS, RULES: { dark: DARK_RULES, light: LIGHT_RULES } };
+  ACT.languages = {
+    register,
+    fileKind,
+    languageFor,
+    languageForFence,
+    LABELS,
+    RULES: { dark: DARK_RULES, light: LIGHT_RULES },
+  };
 })((window.ACT = window.ACT || {}));

@@ -263,5 +263,5 @@
     hide(true);
   }
 
-  ACT.prefs = { show, hide };
+  ACT.prefs = { show };
 })((window.ACT = window.ACT || {}));

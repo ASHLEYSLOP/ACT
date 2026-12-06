@@ -6,6 +6,7 @@
 (function (ACT) {
   const esc = (s) => ACT.util.escapeHTML(s);
   const SOON_CARDS = 4; // "coming soon" cards after the real characters
+  const CHOSEN_MS = { char: 900, other: 250 }; // from choosing a tutor to the course opening
 
   let root = null;
   let trackId = null;
@@ -200,12 +201,13 @@
       ACT.sound.play('selectjingle', { volume: 0.7 });
       player.setEmotion('delighted');
     } else ACT.sound.play('selectblip2', { volume: 0.6 });
+    // The card flashes for a moment (with a character, while the jingle plays) before the course opens.
     setTimeout(
       () => {
         hide();
         if (onDone) onDone(choice);
       },
-      c.kind === 'char' ? 900 : 250,
+      c.kind === 'char' ? CHOSEN_MS.char : CHOSEN_MS.other,
     );
   }
 

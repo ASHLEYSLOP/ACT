@@ -1,7 +1,10 @@
 // Draws ACT's first app icon ("Original" in Preferences > App icon): a blue-to-purple rounded square with "ACT" and a code caret, as a 1024x1024 PNG. Kept as Resources/OriginalIcon.png.
 import AppKit
 
-let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "icon.png"
+// Written where you say, or into Resources/ by default (not into whatever folder you ran it from).
+let out = CommandLine.arguments.count > 1
+    ? CommandLine.arguments[1]
+    : URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../Resources/OriginalIcon.png").standardized.path
 let size: CGFloat = 1024
 let img = NSImage(size: NSSize(width: size, height: size))
 img.lockFocus()

@@ -15,6 +15,7 @@
   const SPEEDS = { normal: 29, fast: 15, instant: 0 }; // milliseconds per character
   const PAUSE_SCALE = { normal: 1, fast: 0.5, instant: 0 }; // how long the pauses are
   const SENTENCE_PAUSE = 300;
+  const BLIP_GAP = 55; // at most one voice blip this often (the blip itself is ~50 ms); typewriter.js too
   const ROWS = 3; // lines of text in the chatter box
 
   let IDLE_FIRST = 5 * 60 * 1000; // quiet time before the first line
@@ -289,10 +290,6 @@
         .filter((e) => e.at >= pg.start && e.at < pg.end)
         .map((e) => ({ at: e.at - pg.start, name: e.name }));
     }
-    if (pages.length)
-      pages[0].events.unshift(
-        ...script.events.filter((e) => e.at < pages[0].start).map((e) => ({ at: 0, name: e.name })),
-      );
     return pages;
   }
 
@@ -350,7 +347,7 @@
     if (/[A-Za-z0-9]/.test(ch)) {
       talk(true);
       const now = performance.now();
-      if (visible && document.hasFocus() && now - lastBlip >= 55) {
+      if (visible && document.hasFocus() && now - lastBlip >= BLIP_GAP) {
         lastBlip = now;
         ACT.sound.blip(char.voice);
       }
@@ -485,6 +482,7 @@
     charDelay,
     pauseLength,
     typingOn,
+    BLIP_GAP,
     // For tests.
     chatter,
     setIdleTiming(first, every, showFor) {

@@ -17,13 +17,21 @@
     if (loading[name]) return loading[name];
     const c = context();
     loading[name] = fetch(`sfx/${name}.wav`)
-      .then((r) => r.arrayBuffer())
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.arrayBuffer();
+      })
       .then((data) => new Promise((ok, bad) => c.decodeAudioData(data, ok, bad)))
       .then((buf) => {
         buffers[name] = buf;
         return buf;
       })
-      .catch(() => null);
+      .catch((e) => {
+        // A sound that didn't load plays nothing, and is tried again next time (audit ACT-F20).
+        console.warn(`Couldn't load the sound ${name}: ${e?.message || e}`);
+        delete loading[name];
+        return null;
+      });
     return loading[name];
   }
 
