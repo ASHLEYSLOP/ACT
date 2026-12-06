@@ -4,17 +4,7 @@
 // while it's still being built (review LB02, R5). Running again kills a program that ignores the
 // hang-up (review R3).
 (async () => {
-  const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const until = async (fn, ms) => {
-    const t0 = Date.now();
-    while (Date.now() - t0 < (ms || 30000)) {
-      if (fn()) return true;
-      await wait(100);
-    }
-    return false;
-  };
-  const check = (name, ok, detail) => log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : `: ${detail}`}`);
+  const { log, wait, until, check } = window.ACT_TEST;
   ACT.native.call = ((real) => (cmd, args) => {
     if (cmd !== 'tutor.send') return real(cmd, args);
     setTimeout(

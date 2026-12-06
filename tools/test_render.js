@@ -2,16 +2,7 @@
 // pictures when the chat shows it. Each payload goes through md(), the one function that turns chat
 // text into HTML, and the result is put on the page; nothing may run and nothing may load.
 (async () => {
-  const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const until = async (fn, ms) => {
-    const t0 = Date.now();
-    while (Date.now() - t0 < (ms || 30000)) {
-      if (fn()) return true;
-      await wait(100);
-    }
-    return false;
-  };
+  const { log, wait, until } = window.ACT_TEST;
   await until(() => window.ACT?.chat?.md && window.marked);
 
   // Payloads from the audit (ACT-B01). Each sets window.__xss if any of its script runs.

@@ -54,6 +54,9 @@ if [ -n "${APP:-}" ]; then
   tools/selftest.sh tools/test_stop.js 120
   SEED=tools/fixtures/sinks tools/selftest.sh tools/test_sinks.js
   tools/selftest.sh tools/test_lessons.js 180
+  tools/selftest.sh tools/test_editor.js 90
+  tools/selftest.sh tools/test_vn.js 120
+  tools/selftest.sh tools/test_idle.js 120
 fi
 
 echo "All checks passed."

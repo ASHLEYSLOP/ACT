@@ -4,17 +4,7 @@
 // file name with a folder is never put into the open file (ACT-F02). The run chip says when nothing ran,
 // and the model picker isn't relabeled by a reply from a fallback model (ACT-B15).
 (async () => {
-  const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const until = async (fn, ms) => {
-    const t0 = Date.now();
-    while (Date.now() - t0 < (ms || 30000)) {
-      if (fn()) return true;
-      await wait(100);
-    }
-    return false;
-  };
-  const check = (name, ok, detail) => log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : `: ${detail}`}`);
+  const { log, wait, until, check } = window.ACT_TEST;
 
   // A fake tutor: each reply's tool events come first, then the reply itself.
   let next = null;

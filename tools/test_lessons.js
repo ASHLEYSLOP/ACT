@@ -7,18 +7,9 @@
 // (LB06). A reply picked up again shows what it had written (LB13); saving everything waits for
 // background replies (LB12); the tutor's run and detours belong to the reply's lesson (LB08, LB09); and
 // what waits for the tutor isn't stuck behind a failed request, nor can Retry let a second send in (LB11).
+// Return answers only the newest of two dialogs, and menu shortcuts wait while one is open (ACT-F08).
 (async () => {
-  const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const until = async (fn, ms) => {
-    const t0 = Date.now();
-    while (Date.now() - t0 < (ms || 30000)) {
-      if (fn()) return true;
-      await wait(100);
-    }
-    return false;
-  };
-  const check = (name, ok, detail) => log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : `: ${detail}`}`);
+  const { log, wait, until, check } = window.ACT_TEST;
 
   // A fake tutor: lesson introductions are answered at once; other messages wait for reply(). With
   // failNext, the next message fails to start, before tutor.send has answered.
@@ -428,5 +419,30 @@
   reply('Retried.');
   await idle();
   await ACT.app.saveSettings({ skill: 'beginner' });
+
+  // 17. Return answers only the newest dialog, and a menu shortcut opens nothing on top of one (ACT-F08).
+  const answers = [];
+  const key = (k) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+  const dialogs = () => [...document.querySelectorAll('.ui-dialog')].map((d) => d.innerText.trim()).join(' | ');
+  ACT.ui.confirm('FIRST_DIALOG').then((v) => answers.push(`first ${v}`));
+  ACT.ui.confirm('SECOND_DIALOG').then((v) => answers.push(`second ${v}`));
+  await wait(50);
+  key('Enter');
+  await wait(50);
+  check(
+    'one Return answers only the newest dialog',
+    answers.join() === 'second true' && /FIRST_DIALOG/.test(dialogs()),
+    `${answers.join()}; open: ${dialogs()}`,
+  );
+  ACT.native.receive({ kind: 'menu', action: 'new-file' });
+  await wait(200);
+  check(
+    'a menu shortcut opens nothing on top of a dialog',
+    document.querySelectorAll('.ui-dialog').length === 1,
+    dialogs(),
+  );
+  key('Escape');
+  await wait(50);
+  check('Escape then answers the first one', answers.join() === 'second true,first false', answers.join());
   log('DONE');
 })();

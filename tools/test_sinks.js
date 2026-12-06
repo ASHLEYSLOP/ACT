@@ -3,17 +3,7 @@
 // checks the banner for a Claude Code that is too old for the tutor (Q4), and that the page can't write
 // outside settings and courses (ACT-B07).
 (async () => {
-  const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const until = async (fn, ms) => {
-    const t0 = Date.now();
-    while (Date.now() - t0 < (ms || 30000)) {
-      if (fn()) return true;
-      await wait(100);
-    }
-    return false;
-  };
-  const check = (name, ok, detail) => log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : `: ${detail}`}`);
+  const { log, wait, until, check } = window.ACT_TEST;
   ACT.native.call = ((real) => (cmd, args) => {
     if (cmd === 'tutor.send') {
       setTimeout(

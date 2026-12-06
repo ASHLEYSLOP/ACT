@@ -2,19 +2,10 @@
 // it couldn't read, and says when something can't be read or saved (audit ACT-B04 and ACT-B06, review R1).
 // When a save fails, it asks before you leave the lesson or quit (review R2). Opening a lesson never
 // rewrites it (review R8). A chat that isn't UTF-8 is kept byte for byte, and one that can't be copied
-// isn't saved over (review R4, LB10).
+// isn't saved over (review R4, LB10). A lesson folder that can't be listed isn't an empty lesson, and a
+// chat that can't be saved shows in the status bar (audit ACT-F09).
 (async () => {
-  const log = (t) => window.ACT_DEBUG?.(`TEST ${t}`);
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const until = async (fn, ms) => {
-    const t0 = Date.now();
-    while (Date.now() - t0 < (ms || 30000)) {
-      if (fn()) return true;
-      await wait(100);
-    }
-    return false;
-  };
-  const check = (name, ok, detail) => log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : `: ${detail}`}`);
+  const { log, wait, until, check } = window.ACT_TEST;
 
   // A fake tutor that answers `answer`, a copy of the damaged m68k chat that fails like a full disk, and
   // a record of every file ACT writes.
@@ -225,5 +216,40 @@
   await ACT.app.flush();
   const m68k = await raw('tracks/m68k/chat.json');
   check('and it is not saved over', m68k === 'not UTF-8 text', m68k);
+
+  // 7. nes-03 is a file where the lesson's folder should be: it can't be listed, and that isn't an empty
+  //    lesson. ACT says so, and makes no main.s to save (ACT-F09).
+  await ACT.app.showHome();
+  await open('nes');
+  writes.length = 0;
+  await ACT.app.switchLesson('nes-03');
+  await ACT.app.flush();
+  const chatText = document.getElementById('chat').innerText;
+  check(
+    "a lesson folder that can't be listed is reported",
+    ACT.app.currentLessonId() === 'nes-03' && /Couldn't open this lesson's folder/.test(chatText),
+    `${ACT.app.currentLessonId()}: ${chatText.slice(-200)}`,
+  );
+  check(
+    'and nothing is made or saved in its place',
+    !Object.keys(ACT.editor.getFiles()).length && !writes.some((p) => p.includes('/nes-03')),
+    `files: ${Object.keys(ACT.editor.getFiles())}; writes: ${writes.join(', ')}`,
+  );
+
+  // 8. A chat save that fails shows in the status bar like a lesson's, until the chat saves (ACT-F09).
+  const realWriteJSON = ACT.store.writeJSON;
+  ACT.store.writeJSON = (path, obj) =>
+    path === 'tracks/nes/chat.json' ? Promise.reject(new Error('Disk full')) : realWriteJSON(path, obj);
+  ACT.chat.note('A note that saves the chat');
+  await ACT.app.flush();
+  check(
+    "a chat that couldn't be saved shows in the status bar",
+    !status.hidden && /the chat \(Disk full\)/.test(status.textContent),
+    `hidden=${status.hidden} "${status.textContent}"`,
+  );
+  ACT.store.writeJSON = realWriteJSON;
+  ACT.chat.note('Another note');
+  await ACT.app.flush();
+  check('and goes once the chat saves', !/the chat/.test(status.textContent), status.textContent);
   log('DONE');
 })();

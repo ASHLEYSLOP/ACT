@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs one in-app self-test (a tools/test_*.js script) in the built app, with a scratch data folder so
-# your real lessons are never touched. Prints the test's "TEST" lines, and fails if it reports
-# "TEST FAIL", logs a page error, or doesn't finish.
+# your real lessons are never touched. Prints the test's "TEST" lines and a count, and fails if it reports
+# "TEST FAIL", the page logs an error or a promise rejection nothing handled, or the test doesn't finish.
 #   ./build.sh && tools/selftest.sh tools/test_render.js [seconds to wait, default 60]
 #   SEED=tools/fixtures/files tools/selftest.sh tools/test_files.js   (start from a prepared data folder)
 set -euo pipefail
@@ -33,6 +33,10 @@ kill "$PID" 2>/dev/null || true
 wait "$PID" 2>/dev/null || true
 
 # Monaco's "Canceled" promise rejections (from closing files) are expected noise.
-grep -E "\[page\] (TEST|ERROR|REJECTION)" "$WORK/log" | grep -v "REJECTION cancel" || true
-grep -q "TEST DONE" "$WORK/log" || { echo "The test didn't finish."; exit 1; }
-if grep -qE "\[page\] (TEST FAIL|ERROR)" "$WORK/log"; then exit 1; fi
+grep -vE "\[page\] REJECTION cancel" "$WORK/log" > "$WORK/kept" || true
+grep -E "\[page\] (TEST|ERROR|REJECTION)" "$WORK/kept" || true
+passed=$(grep -c "\[page\] TEST PASS" "$WORK/kept" || true)
+failed=$(grep -cE "\[page\] (TEST FAIL|ERROR|REJECTION)" "$WORK/kept" || true)
+grep -q "TEST DONE" "$WORK/kept" || { echo "The test didn't finish ($passed passed, $failed failed)."; exit 1; }
+echo "$1: $passed passed, $failed failed."
+[ "$failed" -eq 0 ]

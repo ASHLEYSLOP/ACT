@@ -34,4 +34,21 @@
     cl(...a);
   };
   window.ACT_DEBUG = send;
+
+  // What every test script uses (audit ACT-F10). check() logs "TEST PASS name" or "TEST FAIL name: detail";
+  // tools/selftest.sh fails on any TEST FAIL. until() waits for fn() to be true and returns whether it
+  // was; with a label, running out of time is itself a TEST FAIL.
+  const log = (t) => send(`TEST ${t}`);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const check = (name, ok, detail) => log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : `: ${detail}`}`);
+  const until = async (fn, ms, label) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < (ms || 30000)) {
+      if (fn()) return true;
+      await wait(100);
+    }
+    if (label) check(label, false, `not within ${(ms || 30000) / 1000} s`);
+    return false;
+  };
+  window.ACT_TEST = { log, wait, until, check };
 })();
