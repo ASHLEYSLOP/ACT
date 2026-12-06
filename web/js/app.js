@@ -833,15 +833,28 @@
     await saveNow();
   }
 
+  // A tutor reply can open another lesson while a dialog asks; then nothing is deleted (review FR01).
+  async function stillIn(track, lesson) {
+    if (trackId === track && lessonId === lesson) return true;
+    await ACT.ui.alert('Another lesson opened while ACT was asking, so nothing was deleted.');
+    return false;
+  }
+
   async function deleteFile(name) {
+    const track = trackId;
+    const lesson = lessonId;
     if (!(await ACT.ui.confirm(`Delete ${name}? It goes to the Trash.`, { ok: 'Delete', danger: true }))) return;
+    if (!(await stillIn(track, lesson))) return;
     ACT.editor.removeFile(name);
     delete savedText[name];
-    await ACT.store.remove(`tracks/${trackId}/lessons/${lessonId}/${name}`);
+    await ACT.store.remove(`tracks/${track}/lessons/${lesson}/${name}`);
   }
 
   async function resetLesson() {
     if (!trackId) return;
+    const track = trackId;
+    const lesson = lessonId;
+    const files = [...ACT.editor.files];
     if (
       !(await ACT.ui.confirm(
         "Delete all of this lesson's files (they go to the Trash) and start it over with the tutor?",
@@ -849,12 +862,12 @@
       ))
     )
       return;
-    for (const n of ACT.editor.files) await ACT.store.remove(`tracks/${trackId}/lessons/${lessonId}/${n}`);
-    delete state.started[lessonId];
-    delete state.done[lessonId];
-    const id = lessonId;
+    if (!(await stillIn(track, lesson))) return;
+    for (const n of files) await ACT.store.remove(`tracks/${track}/lessons/${lesson}/${n}`);
+    delete state.started[lesson];
+    delete state.done[lesson];
     lessonId = null;
-    await switchLesson(id);
+    await switchLesson(lesson);
   }
 
   function fileIsEmpty(name) {
@@ -1153,6 +1166,7 @@
     askAboutProblem,
     newFile,
     deleteFile,
+    resetLesson,
     checkClaude,
     popupMenu,
     showHome,

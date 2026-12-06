@@ -10,7 +10,7 @@
 // Return answers only the newest of two dialogs, and the button that has the focus; menu shortcuts wait
 // while one is open; Tab stays inside Preferences, and nothing behind it answers Return (ACT-F08). Every
 // code card applies to its reply's lesson, and a reply that fails while you're away from its course leaves
-// a note with Retry (Ashley's decisions).
+// a note with Retry (Ashley's decisions). A lesson that opens while Reset Lesson asks loses nothing (FR01).
 (async () => {
   const { log, wait, until, check } = window.ACT_TEST;
 
@@ -556,5 +556,31 @@
   );
   reply('It arrived.');
   await idle();
+
+  // 21. A reply that opens another lesson while Reset Lesson asks: nothing is deleted, in either lesson
+  //     (review FR01; it used to trash the new lesson's files).
+  const resetHome = ACT.app.currentLessonId();
+  const resetOther = resetHome === 'c-02' ? 'c-03' : 'c-02';
+  setCode('// KEEP_ME\n');
+  await ACT.app.flush();
+  const otherBefore = await disk(resetOther);
+  ACT.app.resetLesson();
+  await until(() => document.querySelector('.ui-dialog [data-v="ok"]'), 3000);
+  await ACT.app.switchLesson(resetOther, { fromTutor: true });
+  await until(() => ACT.app.currentLessonId() === resetOther, 5000);
+  document.querySelector('.ui-dialog [data-v="ok"]').click();
+  await until(() => /nothing was deleted/.test(document.querySelector('.ui-dialog')?.innerText || ''), 3000);
+  check(
+    'Reset Lesson says nothing was deleted when another lesson opened meanwhile',
+    /nothing was deleted/.test(document.querySelector('.ui-dialog')?.innerText || ''),
+    document.querySelector('.ui-dialog')?.innerText,
+  );
+  document.querySelector('.ui-dialog [data-v="ok"]')?.click();
+  await until(() => !document.querySelector('.ui-dialog'), 3000);
+  check(
+    'and neither lesson lost its files',
+    (await disk(resetHome)) === '// KEEP_ME\n' && (await disk(resetOther)) === otherBefore,
+    `${await disk(resetHome)} / ${await disk(resetOther)}`,
+  );
   log('DONE');
 })();
