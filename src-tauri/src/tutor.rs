@@ -54,6 +54,7 @@ pub fn find_cli() -> Option<PathBuf> {
         PathBuf::from("/usr/local/bin/claude"),
         home.join(".npm-global/bin/claude"),
     ];
+    // Windows: untested: ACT has only been built for macOS so far (Windows is a later goal).
     if cfg!(windows) {
         candidates = vec![
             home.join(".local/bin/claude.exe"),
@@ -77,6 +78,7 @@ pub fn find_cli() -> Option<PathBuf> {
             return Some(p);
         }
     }
+    // Windows: untested: ACT has only been built for macOS so far (Windows is a later goal).
     #[cfg(windows)]
     {
         let out = Command::new("where").arg("claude").output().ok()?;

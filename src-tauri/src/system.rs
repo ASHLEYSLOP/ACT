@@ -1,5 +1,7 @@
 //! Small operating-system helpers: opening links, showing files, test/dev switches, the resources folder,
 //! and keeping the Mac from napping ACT while the tutor replies.
+//!
+//! The `windows` branches here and in tutor.rs are untested: ACT has only been built for macOS so far (Windows is a later goal).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
