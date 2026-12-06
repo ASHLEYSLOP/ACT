@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -34,6 +34,12 @@ static STATE: Mutex<State> = Mutex::new(State {
     run_id: 0,
     running: None,
 });
+
+/// The runner's state. If a runner thread ever panicked while holding the lock, the state is still
+/// used: it's a plain record, and refusing it would make every later Run and Stop panic too.
+fn state() -> MutexGuard<'static, State> {
+    STATE.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn emit(id: u64, kind: &str, mut fields: Value) {
     fields["runId"] = json!(id);
@@ -79,7 +85,7 @@ pub fn start(
     })?;
     stop();
     let id = {
-        let mut s = STATE.lock().unwrap();
+        let mut s = state();
         s.run_id += 1;
         s.run_id
     };
@@ -204,7 +210,7 @@ fn build(
         emit(id, "run.exit", json!({ "code": 0, "phase": "build" }));
         return;
     }
-    let current = STATE.lock().unwrap().run_id == id;
+    let current = state().run_id == id;
     if current {
         launch(id, exe, dir);
     }
@@ -264,7 +270,7 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
     let input = input_thread(writer);
     let t0 = Instant::now();
     {
-        let mut s = STATE.lock().unwrap();
+        let mut s = state();
         s.running = Some(Running {
             id,
             killer: child.clone_killer(),
@@ -327,7 +333,7 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
             Err(_) => info["code"] = json!(-1),
         }
         {
-            let mut s = STATE.lock().unwrap();
+            let mut s = state();
             if s.running.as_ref().map(|r| r.id) == Some(id) {
                 s.running = None;
             }
@@ -374,7 +380,7 @@ fn input_thread(mut writer: Box<dyn Write + Send>) -> mpsc::Sender<Vec<u8>> {
 }
 
 pub fn send(text: &str) {
-    let s = STATE.lock().unwrap();
+    let s = state();
     if let Some(r) = s.running.as_ref() {
         let _ = r.input.send(text.as_bytes().to_vec());
     }
@@ -384,7 +390,7 @@ pub fn send(text: &str) {
 /// killed 300 ms later, along with anything it started (audit ACT-B05).
 pub fn stop() {
     let target = {
-        let mut s = STATE.lock().unwrap();
+        let mut s = state();
         s.running.as_mut().map(|r| {
             let _ = r.killer.kill();
             (r.id, r.pid)
@@ -395,7 +401,7 @@ pub fn stop() {
     };
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(300));
-        let still_running = STATE.lock().unwrap().running.as_ref().map(|r| r.id) == Some(id);
+        let still_running = state().running.as_ref().map(|r| r.id) == Some(id);
         if still_running {
             kill_group(pid);
         }
@@ -404,7 +410,7 @@ pub fn stop() {
 
 /// Quitting: there's no time to wait, so the program and anything it started are killed at once.
 pub fn stop_now() {
-    let s = STATE.lock().unwrap();
+    let s = state();
     if let Some(pid) = s.running.as_ref().and_then(|r| r.pid) {
         kill_group(pid);
     }
