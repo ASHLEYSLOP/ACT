@@ -77,14 +77,19 @@ pub fn find_cli() -> Option<PathBuf> {
     None
 }
 
-/// The environment minus anything that would make the CLI think it's nested inside another Claude Code session.
+/// Variables the CLI must not inherit: ones that would make it think it's nested inside another
+/// Claude Code session, and Anthropic's (with `ANTHROPIC_API_KEY` set, for example when ACT is started
+/// from a terminal, Claude Code would bill that API key instead of the user's Claude plan).
+fn hidden_from_cli(key: &str) -> bool {
+    key == "CLAUDECODE"
+        || key.starts_with("CLAUDE_CODE_")
+        || key == "CLAUDE_EFFORT"
+        || key.starts_with("ANTHROPIC_")
+}
+
 fn clean_env(cmd: &mut Command, extra: &[(&str, &str)]) {
     for (key, _) in std::env::vars() {
-        if key == "CLAUDECODE"
-            || key.starts_with("CLAUDE_CODE_")
-            || key == "CLAUDE_EFFORT"
-            || key == "ANTHROPIC_BASE_URL"
-        {
+        if hidden_from_cli(&key) {
             cmd.env_remove(&key);
         }
     }
@@ -569,6 +574,24 @@ mod tests {
         assert_eq!(got[model + 1], "claude-opus-5-5");
         assert!(!got.contains(&"--session-id".to_string()));
         assert!(!got.contains(&"--resume".to_string()));
+    }
+
+    #[test]
+    fn the_cli_never_sees_api_keys_or_a_parent_session() {
+        for key in [
+            "ANTHROPIC_API_KEY",
+            "ANTHROPIC_AUTH_TOKEN",
+            "ANTHROPIC_BASE_URL",
+            "CLAUDECODE",
+            "CLAUDE_CODE_ENTRYPOINT",
+            "CLAUDE_EFFORT",
+        ] {
+            assert!(hidden_from_cli(key), "{key}");
+        }
+        // Kept: the user's own Claude Code config folder, and ordinary variables.
+        for key in ["CLAUDE_CONFIG_DIR", "PATH", "HOME"] {
+            assert!(!hidden_from_cli(key), "{key}");
+        }
     }
 
     #[test]

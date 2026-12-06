@@ -243,7 +243,7 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
     let mut cmd = CommandBuilder::new(&exe);
     cmd.cwd(&cwd);
     for (key, _) in std::env::vars() {
-        if key.starts_with("CLAUDE") {
+        if hidden_from_programs(&key) {
             cmd.env_remove(key);
         }
     }
@@ -332,6 +332,11 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
     });
 }
 
+/// Variables a learner's program doesn't get: Claude Code's and Anthropic's (API keys included).
+fn hidden_from_programs(key: &str) -> bool {
+    key.starts_with("CLAUDE") || key.starts_with("ANTHROPIC_")
+}
+
 fn signal_name(num: i32, raw: &str) -> String {
     match num {
         11 => "Segmentation fault (the program touched memory it doesn't own)".into(),
@@ -381,6 +386,21 @@ mod tests {
                 json!({ "file": "main.c", "line": 4, "column": 3, "severity": "note", "message": "previous definition is here" }),
             ]
         );
+    }
+
+    #[test]
+    fn programs_never_see_claude_or_anthropic_variables() {
+        for key in [
+            "ANTHROPIC_API_KEY",
+            "ANTHROPIC_AUTH_TOKEN",
+            "CLAUDECODE",
+            "CLAUDE_CODE_ENTRYPOINT",
+        ] {
+            assert!(hidden_from_programs(key), "{key}");
+        }
+        for key in ["PATH", "HOME", "LANG", "TERM"] {
+            assert!(!hidden_from_programs(key), "{key}");
+        }
     }
 
     #[test]
