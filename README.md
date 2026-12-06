@@ -123,7 +123,7 @@ and a check of the Rust crates for security advisories (`.github/workflows/check
   `web/characters/<id>/`) and the icon makers.
 - `Resources/`: the bundle's Info.plist and icons.
 - `ARCHITECTURE.md`: how the parts fit together, and the rules that keep them working.
-  `CHANGELOG.md`: what changed in each version.
+  `CHANGELOG.md`: what changed in each version. `CLAUDE.md`: the rules for Claude Code when it works on ACT.
 - `.github/social-preview.png`: the picture at the top of this README (the teal and white icon from
   Preferences), also uploaded as the repo's social preview (Settings › General › Social preview).
 
