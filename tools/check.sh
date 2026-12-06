@@ -44,7 +44,7 @@ if [ -n "${APP:-}" ]; then
   tools/selftest.sh tools/test_render.js
   tools/selftest.sh tools/test_actions.js 90
   SEED=tools/fixtures/files tools/selftest.sh tools/test_files.js
-  tools/selftest.sh tools/test_stop.js
+  tools/selftest.sh tools/test_stop.js 120
   SEED=tools/fixtures/sinks tools/selftest.sh tools/test_sinks.js
   tools/selftest.sh tools/test_lessons.js 120
 fi

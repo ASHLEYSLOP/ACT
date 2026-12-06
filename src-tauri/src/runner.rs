@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc;
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,19 +20,53 @@ const OUTPUT_LIMIT: usize = 2_000_000;
 struct Running {
     id: u64,
     killer: Box<dyn ChildKiller + Send + Sync>,
-    pid: Option<u32>,
+    life: Arc<Life>,
     /// Typed input, written to the program by its own thread (see launch).
     input: mpsc::Sender<Vec<u8>>,
 }
 
+/// One program, from its start until it has been reaped. A Stop's delayed kill and Quit follow the
+/// program itself, not whichever run is current: a Run right after a Stop used to cancel the kill, and
+/// a program that ignored the hang-up then ran on unseen, even after Quit (review R3). Kills go to the
+/// program's process group only while it hasn't been reaped, so its id can't belong to anything else
+/// yet (review R7).
+struct Life {
+    pid: Option<u32>,
+    state: Mutex<LifeState>,
+}
+
+#[derive(Default)]
+struct LifeState {
+    stop_asked: bool,
+    reaped: bool,
+}
+
+impl Life {
+    fn state(&self) -> MutexGuard<'_, LifeState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Kills the program and everything it started, unless it has already been reaped.
+    fn kill(&self) {
+        let st = self.state();
+        if let (false, Some(pid)) = (st.reaped, self.pid) {
+            kill_group(pid);
+        }
+    }
+}
+
 struct State {
+    /// The newest run. A Stop moves it on too, so a program still being built is never started.
     run_id: u64,
     running: Option<Running>,
+    /// Every program that hasn't been reaped, including ones stopped but not gone yet: Quit kills them all.
+    lives: Vec<Arc<Life>>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     run_id: 0,
     running: None,
+    lives: Vec::new(),
 });
 
 /// The runner's state. If a runner thread ever panicked while holding the lock, the state is still
@@ -70,12 +104,17 @@ pub fn start(
     let clang = clang_path().ok_or_else(|| {
         "Apple's C compiler wasn't found. Install the Command Line Tools: run xcode-select --install in Terminal.".to_string()
     })?;
-    stop();
-    let id = {
+    // The old run ends and the new one begins under one lock, so a build finishing in between can't
+    // start a program that nothing tracks (review R6).
+    let (id, old) = {
         let mut s = state();
+        let old = halt(&mut s);
         s.run_id += 1;
-        s.run_id
+        (s.run_id, old)
     };
+    if let Some(old) = old {
+        kill_soon(old);
+    }
 
     let safe_track: String = track
         .chars()
@@ -197,10 +236,21 @@ fn build(
         emit(id, "run.exit", json!({ "code": 0, "phase": "build" }));
         return;
     }
+    // A Stop (or leaving the lesson) while the program was being built: it never starts (review R5).
     let current = state().run_id == id;
     if current {
         launch(id, exe, dir);
+    } else {
+        emit_stopped(id);
     }
+}
+
+fn emit_stopped(id: u64) {
+    emit(
+        id,
+        "run.exit",
+        json!({ "code": -1, "phase": "run", "signal": "Stopped" }),
+    );
 }
 
 /// clang's "file:line:col: error: message" lines.
@@ -256,22 +306,29 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
     };
     let input = input_thread(writer);
     let t0 = Instant::now();
+    let life = Arc::new(Life {
+        pid: child.process_id(),
+        state: Mutex::default(),
+    });
     {
         let mut s = state();
-        // A newer Run may have started while this program was being built: it's no longer wanted,
-        // and nothing would ever stop it (audit ACT-B12). The check shares the lock that records it.
+        // A newer Run or a Stop came while this program was being built: it's no longer wanted, and
+        // nothing would ever stop it (audit ACT-B12). The check shares the lock that records it.
         if s.run_id != id {
             drop(s);
+            life.kill();
             let _ = child.kill();
             let _ = child.wait();
+            emit_stopped(id);
             return;
         }
         s.running = Some(Running {
             id,
             killer: child.clone_killer(),
-            pid: child.process_id(),
+            life: life.clone(),
             input,
         });
+        s.lives.push(life.clone());
     }
     emit(id, "run.phase", json!({ "phase": "run" }));
 
@@ -280,7 +337,21 @@ fn launch(id: u64, exe: PathBuf, cwd: PathBuf) {
     // Exit: wait for the program, give the last output a moment to arrive, then report.
     let master = pair.master;
     thread::spawn(move || {
+        // The program has ended but isn't reaped yet, so its process group id is still its own: after a
+        // Stop, anything it started goes too (audit ACT-B05). Then it's marked reaped, under the lock that
+        // kills take, before it really is.
+        if let Some(pid) = life.pid {
+            wait_for_exit(pid);
+        }
+        {
+            let mut st = life.state();
+            if let (true, Some(pid)) = (st.stop_asked, life.pid) {
+                kill_group(pid);
+            }
+            st.reaped = true;
+        }
         let status = child.wait();
+        state().lives.retain(|l| !Arc::ptr_eq(l, &life));
         let _ = done_rx.recv_timeout(Duration::from_millis(300));
         drop(master);
         let mut info = json!({ "phase": "run", "seconds": t0.elapsed().as_secs_f64() });
@@ -399,7 +470,7 @@ fn output_thread(id: u64, mut reader: Box<dyn Read + Send>) -> mpsc::Receiver<()
                             "run.out",
                             json!({ "text": "\n[ACT stopped the program: it printed more than 2 MB.]\n" }),
                         );
-                        stop();
+                        stop(Some(id));
                         break;
                     }
                 }
@@ -443,35 +514,70 @@ pub fn send(text: &str) {
     }
 }
 
-/// Stop: the hang-up signal first, as when a terminal window closes. A program that ignores it is
-/// killed 300 ms later, along with anything it started (audit ACT-B05).
-pub fn stop() {
-    let target = {
+/// Stop. With `only`, just that run, if it's still the newest: the page asks for the run it started
+/// when it no longer shows it (leaving its lesson), and a newer Run has already stopped an older one.
+pub fn stop(only: Option<u64>) {
+    let old = {
         let mut s = state();
-        s.running.as_mut().map(|r| {
-            let _ = r.killer.kill();
-            (r.id, r.pid)
-        })
+        if only.is_some_and(|id| id != s.run_id) {
+            return;
+        }
+        halt(&mut s)
     };
-    let Some((id, Some(pid))) = target else {
-        return;
-    };
+    if let Some(old) = old {
+        kill_soon(old);
+    }
+}
+
+/// Ends the current run: a program still being built won't start (review R5), and a running one gets
+/// the hang-up signal, as when a terminal window closes. Returns the program, to kill if it ignores that.
+fn halt(s: &mut State) -> Option<Arc<Life>> {
+    s.run_id += 1;
+    let r = s.running.as_mut()?;
+    r.life.state().stop_asked = true;
+    let _ = r.killer.kill();
+    Some(r.life.clone())
+}
+
+/// A program that ignores the hang-up is killed 300 ms later, along with anything it started (audit
+/// ACT-B05).
+fn kill_soon(life: Arc<Life>) {
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(300));
-        let still_running = state().running.as_ref().map(|r| r.id) == Some(id);
-        if still_running {
-            kill_group(pid);
-        }
+        life.kill();
     });
 }
 
-/// Quitting: there's no time to wait, so the program and anything it started are killed at once.
+/// Quitting: there's no time to wait, so every program ACT started, and anything they started, is
+/// killed at once, including one stopped a moment ago that ignored the hang-up.
 pub fn stop_now() {
-    let s = state();
-    if let Some(pid) = s.running.as_ref().and_then(|r| r.pid) {
-        kill_group(pid);
+    let lives = {
+        let mut s = state();
+        s.run_id += 1;
+        s.lives.clone()
+    };
+    for life in lives {
+        life.kill();
     }
 }
+
+/// Waits until the program has ended, without reaping it (that's `child.wait()`'s job).
+#[cfg(unix)]
+fn wait_for_exit(pid: u32) {
+    let id = libc::id_t::from(pid);
+    loop {
+        // SAFETY: waitid only writes into `info`, which lives for the call. WNOWAIT leaves the
+        // program to be reaped by child.wait().
+        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        let r = unsafe { libc::waitid(libc::P_PID, id, &mut info, libc::WEXITED | libc::WNOWAIT) };
+        if r == 0 || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+            return;
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn wait_for_exit(_pid: u32) {}
 
 /// Kills a program and every process it started: it leads its own process group, because the
 /// terminal made it a session leader.

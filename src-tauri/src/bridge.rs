@@ -68,7 +68,11 @@ fn handle(app: &AppHandle, cmd: &str, a: &Map<String, Value>) -> Result<Value, S
             Ok(json!(true))
         }
         "run.stop" => {
-            runner::stop();
+            let only = match a.get("runId") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_u64().ok_or("runId must be a run's number")?),
+            };
+            runner::stop(only);
             Ok(json!(true))
         }
 

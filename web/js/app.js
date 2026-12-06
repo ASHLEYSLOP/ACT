@@ -755,7 +755,7 @@
       return;
     }
     await saveNow();
-    ACT.output.begin(mode);
+    const gen = ACT.output.begin(mode);
     try {
       const id = await ACT.native.call('run.start', {
         track: trackId,
@@ -763,9 +763,11 @@
         files: ACT.editor.getFiles(),
         mode,
       });
-      ACT.output.setRunId(id);
+      // You left the lesson (or started another run) before it answered: that run is stopped, even if
+      // the terminal's own Stop reached ACT first (review LB02).
+      if (!ACT.output.setRunId(id, gen)) ACT.native.call('run.stop', { runId: id }).catch(() => {});
     } catch (e) {
-      ACT.output.failStart(e.message || String(e));
+      if (ACT.output.isGeneration(gen)) ACT.output.failStart(e.message || String(e));
     }
   }
 

@@ -5,7 +5,12 @@
   const esc = (s) => ACT.util.escapeHTML(s);
   let root, termEl, problemsEl, consoleEl, inputRow, inputEl, tabsEl, badgeEl;
   let running = false;
+  // The run this terminal shows: the one this page started last. Its events can arrive before
+  // run.start replies with its number, so until then they wait in `early`. A reset makes the page's
+  // earlier run (and run.start's late reply for it) count for nothing (audit ACT-F07, review LB02).
   let runId = null;
+  let early = [];
+  let generation = 0;
   let programText = '';
   let buildText = '';
   let diagnostics = [];
@@ -78,65 +83,73 @@
       if (running && !window.getSelection().toString()) inputEl.focus();
     });
 
-    ACT.native.on('run.phase', (ev) => {
-      if (!mine(ev.runId)) return;
-      // Beginners see just their program's output; the build steps show when Preferences asks for them.
-      if (ev.phase === 'build' && buildSteps) write(`<span class="t-cmd">$ ${esc(ev.command)}</span>\n`);
-      if (ev.phase === 'run') {
-        if (buildSteps) write(`<span class="t-dim">Running…</span>\n`);
-        inputRow.hidden = false;
-        setTimeout(() => inputEl.focus(), 0);
-      }
-    });
-    ACT.native.on('run.built', (ev) => {
-      if (!mine(ev.runId)) return;
-      buildText = ev.output || '';
-      diagnostics = ev.diagnostics || [];
-      const errs = diagnostics.filter((d) => d.severity === 'error').length;
-      const warns = diagnostics.filter((d) => d.severity === 'warning').length;
-      // Compiler messages always show when the build fails (that's why nothing ran); warnings after a
-      // good build are in PROBLEMS, and in the terminal only with build steps on.
-      if (buildText.trim() && (!ev.ok || buildSteps)) write(colorizeDiagnostics(buildText));
-      if (ev.ok && (buildSteps || mode === 'build'))
-        write(
-          `<span class="t-ok">Build succeeded</span><span class="t-dim">${warns ? ` with ${warns} warning${warns > 1 ? 's' : ''}` : ''}${buildSteps ? ` (${(ev.seconds || 0).toFixed(1)}s)` : ''}</span>\n`,
-        );
-      else if (!ev.ok)
-        write(
-          `<span class="t-err">Build failed: ${errs || 1} error${errs === 1 ? '' : 's'}${warns ? `, ${warns} warning${warns > 1 ? 's' : ''}` : ''}</span>\n`,
-        );
-      renderProblems();
-      ACT.editor.setDiagnostics(diagnostics);
-      last = { at: Date.now(), built: ev.ok, buildOutput: buildText, diagnostics, programOutput: '', exit: null };
-      root.querySelector('[data-act="ask-error"]').hidden = ev.ok && !warns;
-      if (!ev.ok && errs) show('problems');
-    });
-    ACT.native.on('run.out', (ev) => {
-      if (!mine(ev.runId)) return;
-      const t = clean(ev.text);
-      programText += t;
-      if (programText.length > 200000) programText = programText.slice(-150000);
-      write(esc(t));
-    });
-    ACT.native.on('run.exit', (ev) => {
-      if (!mine(ev.runId)) return;
-      if (ev.phase === 'run') {
-        let msg = '';
-        if (ev.signal === 'Stopped') msg = '<span class="t-dim">Program stopped.</span>';
-        else if (ev.signal) msg = `<span class="t-err">The program crashed: ${esc(ev.signal)}</span>`;
-        else if (ev.code !== 0) msg = `<span class="t-warn">Program finished with exit code ${ev.code}</span>`;
-        else if (buildSteps)
-          msg = `<span class="t-dim">Program finished (exit code 0, ${(ev.seconds || 0).toFixed(2)}s)</span>`;
-        else if (!programText) msg = '<span class="t-dim">(The program didn\'t print anything.)</span>';
-        if (programText && !programText.endsWith('\n') && msg) write('\n');
-        if (msg) write(msg + '\n');
-        if (last) last.exit = { code: ev.code, signal: ev.signal || null };
-        if (ev.signal || /AddressSanitizer|runtime error:/.test(programText))
-          root.querySelector('[data-act="ask-error"]').hidden = false;
-      }
-      if (last) last.programOutput = programText.slice(-4000);
-      setRunning(false);
-    });
+    ACT.native.on(
+      'run.phase',
+      mine((ev) => {
+        // Beginners see just their program's output; the build steps show when Preferences asks for them.
+        if (ev.phase === 'build' && buildSteps) write(`<span class="t-cmd">$ ${esc(ev.command)}</span>\n`);
+        if (ev.phase === 'run') {
+          if (buildSteps) write(`<span class="t-dim">Running…</span>\n`);
+          inputRow.hidden = false;
+          setTimeout(() => inputEl.focus(), 0);
+        }
+      }),
+    );
+    ACT.native.on(
+      'run.built',
+      mine((ev) => {
+        buildText = ev.output || '';
+        diagnostics = ev.diagnostics || [];
+        const errs = diagnostics.filter((d) => d.severity === 'error').length;
+        const warns = diagnostics.filter((d) => d.severity === 'warning').length;
+        // Compiler messages always show when the build fails (that's why nothing ran); warnings after a
+        // good build are in PROBLEMS, and in the terminal only with build steps on.
+        if (buildText.trim() && (!ev.ok || buildSteps)) write(colorizeDiagnostics(buildText));
+        if (ev.ok && (buildSteps || mode === 'build'))
+          write(
+            `<span class="t-ok">Build succeeded</span><span class="t-dim">${warns ? ` with ${warns} warning${warns > 1 ? 's' : ''}` : ''}${buildSteps ? ` (${(ev.seconds || 0).toFixed(1)}s)` : ''}</span>\n`,
+          );
+        else if (!ev.ok)
+          write(
+            `<span class="t-err">Build failed: ${errs || 1} error${errs === 1 ? '' : 's'}${warns ? `, ${warns} warning${warns > 1 ? 's' : ''}` : ''}</span>\n`,
+          );
+        renderProblems();
+        ACT.editor.setDiagnostics(diagnostics);
+        last = { at: Date.now(), built: ev.ok, buildOutput: buildText, diagnostics, programOutput: '', exit: null };
+        root.querySelector('[data-act="ask-error"]').hidden = ev.ok && !warns;
+        if (!ev.ok && errs) show('problems');
+      }),
+    );
+    ACT.native.on(
+      'run.out',
+      mine((ev) => {
+        const t = clean(ev.text);
+        programText += t;
+        if (programText.length > 200000) programText = programText.slice(-150000);
+        write(esc(t));
+      }),
+    );
+    ACT.native.on(
+      'run.exit',
+      mine((ev) => {
+        if (ev.phase === 'run') {
+          let msg = '';
+          if (ev.signal === 'Stopped') msg = '<span class="t-dim">Program stopped.</span>';
+          else if (ev.signal) msg = `<span class="t-err">The program crashed: ${esc(ev.signal)}</span>`;
+          else if (ev.code !== 0) msg = `<span class="t-warn">Program finished with exit code ${ev.code}</span>`;
+          else if (buildSteps)
+            msg = `<span class="t-dim">Program finished (exit code 0, ${(ev.seconds || 0).toFixed(2)}s)</span>`;
+          else if (!programText) msg = '<span class="t-dim">(The program didn\'t print anything.)</span>';
+          if (programText && !programText.endsWith('\n') && msg) write('\n');
+          if (msg) write(msg + '\n');
+          if (last) last.exit = { code: ev.code, signal: ev.signal || null };
+          if (ev.signal || /AddressSanitizer|runtime error:/.test(programText))
+            root.querySelector('[data-act="ask-error"]').hidden = false;
+        }
+        if (last) last.programOutput = programText.slice(-4000);
+        setRunning(false);
+      }),
+    );
   }
 
   function clean(t) {
@@ -281,17 +294,20 @@
     show(c ? 'console' : 'terminal');
   }
 
-  // Events can arrive before run.start replies, so accept the first id newer than the last run's.
-  let minId = 1;
-  function mine(id) {
-    if (runId == null && id >= minId) runId = id;
-    return id === runId;
+  // A run event handler that sees only this terminal's run (see runId).
+  function mine(handle) {
+    return (ev) => {
+      if (runId == null) {
+        if (running) early.push([handle, ev]);
+      } else if (ev.runId === runId) handle(ev);
+    };
   }
 
+  // A new run, before run.start: returns its generation, for setRunId.
   function begin(m) {
     mode = m || 'run';
-    minId = (runId || minId - 1) + 1;
     runId = null;
+    early = [];
     programText = '';
     buildText = '';
     diagnostics = [];
@@ -299,6 +315,7 @@
     termEl.innerHTML = '';
     show('terminal');
     setRunning(true);
+    return ++generation;
   }
 
   function failStart(message) {
@@ -315,9 +332,10 @@
   // A fresh terminal for another lesson or course. A program still running is stopped, so it can't
   // carry on unseen with the Stop button gone (audit ACT-F07).
   function reset() {
-    if (running) ACT.native.call('run.stop').catch(() => {});
-    if (runId != null) minId = runId + 1;
+    if (running) ACT.native.call('run.stop', runId != null ? { runId } : {}).catch(() => {});
+    generation++;
     runId = null;
+    early = [];
     last = null;
     diagnostics = [];
     programText = '';
@@ -349,9 +367,15 @@
     return parts.join('\n');
   }
 
-  // run.start's reply: the id of the run this page started (unless its first event already said so).
-  function setRunId(id) {
-    if (runId == null) runId = id;
+  // run.start's reply: the number of the run begin() announced. The events that came before it are
+  // shown now. Returns false if the terminal was reset or a newer run began since (that run isn't shown).
+  function setRunId(id, gen) {
+    if (gen !== generation) return false;
+    runId = id;
+    const waiting = early;
+    early = [];
+    for (const [handle, ev] of waiting) if (ev.runId === id) handle(ev);
+    return true;
   }
 
   ACT.output = {
@@ -361,6 +385,7 @@
     setScene,
     begin,
     setRunId,
+    isGeneration: (gen) => gen === generation,
     failStart,
     setConsole,
     reset,
