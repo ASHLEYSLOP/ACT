@@ -18,7 +18,7 @@
   },
   "linter": {
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       // Baseline: these rules had violations when linting started (December 2026), so they warn
       // instead of failing the check. Fix one rule at a time, then delete its line here.
       "style": {
