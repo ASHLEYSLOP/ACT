@@ -1,6 +1,7 @@
 #!/bin/bash
-# Builds ACT.app (named by productName in src-tauri/tauri.conf.json) into ./build.noindex: the web app in ./web, wrapped by the Tauri (Rust) shell in
-# ./src-tauri. (The .noindex suffix keeps Spotlight and Launchpad from listing the build copy.)
+# Builds ACT.app (named by productName in src-tauri/tauri.conf.json) into ./build.noindex: the web app
+# in ./web, wrapped by the Tauri (Rust) shell in ./src-tauri. (The .noindex suffix keeps Spotlight and
+# Launchpad from listing the build copy.)
 # Pass --install to also install it in /Applications, or --stage-only to only stage the page (step 1), which
 # is all `cargo check`, `cargo clippy` and `cargo test` need (tools/check.sh, the CI checks).
 set -euo pipefail

@@ -43,8 +43,8 @@ and nothing shakes or flashes.
 
 ## Building
 You need:
-- Rust (Homebrew's `rustup`; `rust-toolchain.toml` picks the version) and Apple's Command Line Tools (`xcode-select --install`, which also brings
-  `python3`).
+- Rust (Homebrew's `rustup`; `rust-toolchain.toml` picks the version) and Apple's Command Line Tools
+  (`xcode-select --install`, which also brings `python3`).
 - Claude Code 2.1.248 or later, for the tutor (ACT runs it with `--restricted`).
 - Pillow (`python3 -m pip install Pillow`), only for `tools/slice_sprites.py`, and for `build.sh` when
   `Resources/AppIcon.icns` is missing.
