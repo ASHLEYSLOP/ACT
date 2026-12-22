@@ -159,5 +159,16 @@
     `${blips} blips: ${bubble().innerText.slice(-80)}`,
   );
   delete document.hasFocus;
+
+  // A sound that isn't a sound plays nothing, with no unhandled error (review FR09).
+  let unhandled = 0;
+  const count = () => {
+    unhandled++;
+  };
+  window.addEventListener('unhandledrejection', count);
+  ACT.sound.preload(['no-such-sound']);
+  await wait(1500);
+  window.removeEventListener('unhandledrejection', count);
+  check('a sound that will not load leaves no unhandled error', unhandled === 0, `${unhandled} unhandled`);
   log('DONE');
 })();
