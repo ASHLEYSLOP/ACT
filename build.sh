@@ -42,7 +42,14 @@ fi
 
 # 2. The program.
 # --locked: exactly the crate versions in Cargo.lock, never newly resolved ones (audit ACT-B16).
-(cd src-tauri && cargo build --release --locked --quiet)
+# Rust writes the source paths of ACT and its crates into the program (for panic messages), and they
+# name this Mac's home folder. The remaps swap them for /home, /cargo and /act; when several match,
+# rustc uses the last, so the general one comes first. CARGO_ENCODED_RUSTFLAGS keeps a path with
+# spaces in one piece (and replaces any RUSTFLAGS you've set).
+SEP=$'\x1f'
+REMAP="--remap-path-prefix=$HOME=/home${SEP}--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+REMAP="$REMAP${SEP}--remap-path-prefix=$PWD=/act"
+(cd src-tauri && CARGO_ENCODED_RUSTFLAGS="$REMAP" cargo build --release --locked --quiet)
 
 # 3. The app bundle.
 # The version lives in one place, src-tauri/Cargo.toml; the name and the bundle id in
@@ -88,9 +95,16 @@ if [ "${1:-}" = "--install" ]; then
 fi
 
 if [ "${1:-}" = "--zip" ]; then
-  # ditto keeps the bundle as it is (its signature included), the way Finder's Compress does.
   ZIP="build.noindex/$NAME-$VERSION-mac-$(uname -m).zip"
   rm -f "$ZIP"
+  # Nothing that goes out may name this Mac's home folder (and with it the account name).
+  LEFT=$(grep -r -a -l -F "$HOME" "$APP" || true)
+  if [ -n "$LEFT" ]; then
+    echo "Not zipped: these files in $APP still contain $HOME:"
+    echo "$LEFT" | sed 's/^/  /'
+    exit 1
+  fi
+  # ditto keeps the bundle as it is (its signature included), the way Finder's Compress does.
   ditto -c -k --keepParent "$APP" "$ZIP"
   echo "Made $ZIP"
 fi
