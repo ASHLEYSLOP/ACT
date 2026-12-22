@@ -43,7 +43,7 @@ and nothing shakes or flashes.
 
 ## Building
 You need:
-- Rust (Homebrew's `rustup`) and Apple's Command Line Tools (`xcode-select --install`, which also brings
+- Rust (Homebrew's `rustup`; `rust-toolchain.toml` picks the version) and Apple's Command Line Tools (`xcode-select --install`, which also brings
   `python3`).
 - Claude Code 2.1.248 or later, for the tutor (ACT runs it with `--restricted`).
 - Pillow (`python3 -m pip install Pillow`), only for `tools/slice_sprites.py`, and for `build.sh` when
@@ -60,8 +60,10 @@ You need:
 To see the page's console messages in Terminal, start the build from there:
 `ACT_DEV=1 build.noindex/ACT.app/Contents/MacOS/ACT`.
 
-The version number lives only in `src-tauri/Cargo.toml`, and the bundle id only in
-`src-tauri/tauri.conf.json`.
+The version number lives only in `src-tauri/Cargo.toml`, with the full name ("Ashley's Code Tutor", its
+`description`). The short name ("ACT", `productName`) and the bundle id live only in
+`src-tauri/tauri.conf.json`. `web/index.html`'s title repeats the full name, and `tools/check.sh` checks
+that it matches.
 
 ## Where your data lives
 `~/Library/Application Support/ACT/` holds everything you make:
