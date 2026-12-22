@@ -21,7 +21,9 @@
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.arrayBuffer();
       })
-      .then((data) => new Promise((ok, bad) => c.decodeAudioData(data, ok, bad)))
+      // The promise form only: given callbacks too, WebKit also rejects the promise it returns, and
+      // nothing handled that when a file wasn't a sound (review FR09).
+      .then((data) => c.decodeAudioData(data))
       .then((buf) => {
         buffers[name] = buf;
         return buf;

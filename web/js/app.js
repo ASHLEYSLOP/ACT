@@ -5,7 +5,7 @@
   const TRACKS = {
     c: { lang: 'c', file: 'main.c', icon: 'C', color: 'var(--lang-c)', runnable: true },
     cpp: { lang: 'cpp', file: 'main.cpp', icon: 'C++', color: 'var(--lang-cpp)', runnable: true },
-    sgdk: { lang: 'sgdk', file: 'main.c', icon: 'SG', color: '#e06c75', runnable: false, console: 'genesis' },
+    sgdk: { lang: 'sgdk', file: 'main.c', icon: 'SG', color: 'var(--lang-sgdk)', runnable: false, console: 'genesis' },
     m68k: {
       lang: 'm68k',
       file: 'main.asm',
@@ -14,14 +14,15 @@
       runnable: false,
       console: 'genesis',
     },
-    nes: { lang: 'asm6502', file: 'main.s', icon: 'NES', color: '#e5484d', runnable: false, console: 'nes' },
+    nes: { lang: 'asm6502', file: 'main.s', icon: 'NES', color: 'var(--lang-nes)', runnable: false, console: 'nes' },
   };
   const ORDER = ['c', 'cpp', 'sgdk', 'm68k', 'nes'];
   // TRACKS[id].console: the console preview tab a track gets (none for C and C++).
   const CONSOLE_NAMES = { genesis: 'Genesis', nes: 'NES' };
 
   let monaco = null;
-  const APP_NAME = "Ashley's Code Tutor";
+  // ACT's full name, from the page's <title> as it loads (it matches Cargo.toml; tools/check.sh checks).
+  const APP_NAME = document.title;
   let settings = {
     model: 'opus',
     effort: 'medium',
@@ -1151,6 +1152,7 @@
   }
 
   ACT.app = {
+    APP_NAME,
     saveSettings,
     run,
     stop,

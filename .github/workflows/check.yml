@@ -6,7 +6,8 @@
 #     src-tauri/icons/icon.ico, the app icon made into a Windows icon.
 #   - dependencies: known security advisories and withdrawn (yanked) versions among the Rust crates
 #     (cargo deny, src-tauri/deny.toml). Its first run found two yanked crates, since updated (B16, B17).
-# Tool versions are pinned here and the actions to commits, so a run checks the same thing every time.
+# Tool versions are pinned (Rust in rust-toolchain.toml, the rest here) and the actions to commits, so a
+# run checks the same thing every time.
 name: Checks
 
 on:
@@ -23,7 +24,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  RUST_VERSION: "1.100.1"
   BIOME_VERSION: "2.6.10"
   RUFF_VERSION: "0.17.6"
   CARGO_TERM_COLOR: always
@@ -36,10 +36,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # rustup installs the version and components rust-toolchain.toml names.
       - name: Install the tools
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt
-          rustup default "$RUST_VERSION"
+          rustup toolchain install
           npm install --global "@biomejs/biome@$BIOME_VERSION"
           pipx install "ruff==$RUFF_VERSION"
       # Compiling the Rust code embeds the page, so it's staged first.
@@ -59,9 +59,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Rust
-        run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy
-          rustup default "$RUST_VERSION"
+        run: rustup toolchain install
       # Only the folder has to exist for a compile check; the generated curriculum files don't matter.
       - name: Stage the page
         run: mkdir -p build.noindex && cp -R web build.noindex/web
@@ -76,7 +74,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The action runs in its own container with an older Rust, which rust-toolchain.toml overrides.
+      # Handing it the pinned version installs that first, so its "override toolchain is not
+      # installed" warning (and the fallback install after it) goes away (review FR09).
+      - name: Read the pinned Rust version
+        id: rust
+        run: echo "version=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
+          rust-version: ${{ steps.rust.outputs.version }}
           manifest-path: src-tauri/Cargo.toml
           command: check advisories

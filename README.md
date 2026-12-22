@@ -41,10 +41,24 @@ The workspace works from the keyboard: Tab reaches the file tabs, lessons, Probl
 chat's buttons, Return or Space presses them, and VoiceOver reads them. With Reduce Motion on (System Settings › Accessibility › Display), the backgrounds stop scrolling
 and nothing shakes or flashes.
 
+## Download
+ACT runs on a Mac with Apple silicon (M1 or later) and macOS 13 or later. You also need:
+- Apple's Command Line Tools, to build C and C++: run `xcode-select --install` in Terminal.
+- Claude Code 2.1.248 or later, signed in to your Claude account, for the tutor.
+
+Unzip `ACT-<version>-mac-arm64.zip` and drag ACT into Applications. ACT isn't notarized by Apple, so the
+first time you open it macOS says it couldn't check it and doesn't open it. To open it anyway:
+1. Click Done.
+2. Open System Settings › Privacy & Security, scroll down to the note that ACT was blocked, and click
+   Open Anyway.
+3. Click Open Anyway again, and enter your Mac's password if it asks.
+
+After that, ACT opens like any other app.
+
 ## Building
 You need:
-- Rust (Homebrew's `rustup`) and Apple's Command Line Tools (`xcode-select --install`, which also brings
-  `python3`).
+- Rust (Homebrew's `rustup`; `rust-toolchain.toml` picks the version) and Apple's Command Line Tools
+  (`xcode-select --install`, which also brings `python3`).
 - Claude Code 2.1.248 or later, for the tutor (ACT runs it with `--restricted`).
 - Pillow (`python3 -m pip install Pillow`), only for `tools/slice_sprites.py`, and for `build.sh` when
   `Resources/AppIcon.icns` is missing.
@@ -52,6 +66,7 @@ You need:
 ```bash
 ./build.sh            # builds build.noindex/ACT.app
 ./build.sh --install  # also copies it to /Applications
+./build.sh --zip      # also makes build.noindex/ACT-<version>-mac-arm64.zip, the file to upload
 ```
 
 `build.sh` copies `web/` and adds two generated files to the copy: `js/roadmaps.js` (from
@@ -60,8 +75,10 @@ You need:
 To see the page's console messages in Terminal, start the build from there:
 `ACT_DEV=1 build.noindex/ACT.app/Contents/MacOS/ACT`.
 
-The version number lives only in `src-tauri/Cargo.toml`, and the bundle id only in
-`src-tauri/tauri.conf.json`.
+The version number lives only in `src-tauri/Cargo.toml`, with the full name ("Ashley's Code Tutor", its
+`description`). The short name ("ACT", `productName`) and the bundle id live only in
+`src-tauri/tauri.conf.json`. `web/index.html`'s title repeats the full name, and `tools/check.sh` checks
+that it matches.
 
 ## Where your data lives
 `~/Library/Application Support/ACT/` holds everything you make:
@@ -128,9 +145,10 @@ and a check of the Rust crates for security advisories (`.github/workflows/check
   Preferences), also uploaded as the repo's social preview (Settings › General › Social preview).
 
 ## Sharing ACT
-ACT is built for this Mac only: `build.sh` signs it ad hoc. Sharing it with other Macs would need an Apple
-Developer ID signature and notarization, and the custom app icon (Preferences › App icon) would have to
-stop writing into the app bundle, because changing the bundle breaks its signature.
+`./build.sh --zip` makes the download. `build.sh` signs ACT ad hoc, not with an Apple Developer ID, so it
+isn't notarized, and macOS asks each person to allow it once (see Download). Only Macs with Apple silicon
+can run it. The custom app icon (Preferences › App icon) writes into the app bundle, which breaks its
+signature. That's fine on the Mac that built it; on a downloaded copy it hasn't been tried yet.
 
 ## Credits
 Monaco Editor and marked (MIT), DOMPurify (MPL-2.0 or Apache-2.0), DotGothic16 (SIL Open Font License, `web/fonts/OFL.txt`), Tauri

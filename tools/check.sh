@@ -37,6 +37,14 @@ echo "== Vendored libraries: each main file matches web/vendor/MANIFEST.md"
 sed -n 's/^| [^|]* | [^|]* | [^|]* | [^|]* | `\([^`]*\)` | `\([0-9a-f]*\)` |$/\2  web\/vendor\/\1/p' web/vendor/MANIFEST.md |
   shasum -a 256 -c --quiet
 
+echo "== The app's full name: web/index.html's <title> matches Cargo.toml's description (review FR09)"
+FULL=$(sed -n 's/^description = "\(.*\)".*$/\1/p' src-tauri/Cargo.toml | head -1)
+TITLE=$(sed -n 's/^ *<title>\(.*\)<\/title>$/\1/p' web/index.html | head -1)
+[ -n "$FULL" ] && [ "$FULL" = "$TITLE" ] || {
+  echo "Cargo.toml says \"$FULL\" but web/index.html's <title> says \"$TITLE\""
+  exit 1
+}
+
 echo "== Python tools: format and lints (Ruff)"
 ruff format --check tools
 ruff check tools

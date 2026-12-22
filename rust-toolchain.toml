@@ -1,0 +1,7 @@
+# The Rust version ACT is built and checked with: rustup reads this file for every cargo command run
+# in this folder or below it, on this Mac (build.sh, tools/check.sh) and on GitHub
+# (.github/workflows/check.yml). Change the version here only (review FR09).
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
