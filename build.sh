@@ -6,6 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:$PATH"
+# cargo builds with the Rust version in rust-toolchain.toml (review FR09).
 
 # 1. The page, plus files generated from the curriculum and the characters. Tauri embeds this
 #    folder into the program when it compiles.
