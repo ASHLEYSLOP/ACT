@@ -9,7 +9,7 @@ The eight notes files indexed below hold the verified tables: every 68000 instru
 
 ## Eight notes files hold the detail, and this map routes every question
 
-All detail lives in `/Users/Alex/ACT/knowledge/research_notes/Genesis 68k programming library/`, researched on 18 November 2026. This report is the routing layer. It carries the facts a tutor should hold in its head. When a lesson needs a bit layout, cycle count, register value or code listing, the tutor should open the file and section named below rather than reconstruct the detail from memory. Most errors in this domain come down to a single wrong bit.
+All detail lives in the eight notes files beside this one, researched on 18 November 2026. This report is the routing layer. It carries the facts a tutor should hold in its head. When a lesson needs a bit layout, cycle count, register value or code listing, the tutor should open the file and section named below rather than reconstruct the detail from memory. Most errors in this domain come down to a single wrong bit.
 
 | Topic | Notes file | Where the detailed tables and code live | Evidence base |
 |---|---|---|---|

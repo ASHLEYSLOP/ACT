@@ -219,7 +219,7 @@ There is no single beginner-to-expert path. The best resources each cover one sl
 **Sonic Physics Guide (SPG)**: https://info.sonicretro.org/Sonic_Physics_Guide
 - Covers the Genesis and Sega CD Sonic games plus Mania: running (ground speed `gsp`, acceleration `acc` = 0.046875), jumping, slopes and angles, sensors (ground, ceiling, push), special stages, shields, game objects. — [SPG](https://info.sonicretro.org/Sonic_Physics_Guide); [SPG:Running](https://info.sonicretro.org/SPG:Running)
 
-**Hacking CulT** (the user's "Hacking Cough")
+**Hacking CulT**
 - Sonic Retro describes it as drx's site devoted to Genesis hacking, mostly Sonic, with "some good guides (including one on Motorola 68000 assembly)", but "notoriously unstable". It shares a server with Sonic CulT, which has suffered attacks. — [Sonic Retro: Hacking CulT](https://info.sonicretro.org/Hacking_CulT)
 - Historically it distributed a Sonic 1 split disassembly and SonED2. — [Data Crystal: Sonic 1](https://datacrystal.tcrf.net/wiki/Sonic_the_Hedgehog_(Genesis))
 

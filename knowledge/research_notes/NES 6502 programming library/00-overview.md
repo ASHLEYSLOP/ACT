@@ -33,7 +33,7 @@ Marks used in these notes:
   test the wrong flag after CMP (BCS = "greater or equal", BCC = "less than", unsigned); the PPUADDR write
   order (high byte first) and its shared latch; touching the PPU outside vblank with rendering on; sprite Y
   being one line off; palette entry 0 being shared/transparent; 8-bit wraparound (255 + 1 = 0).
-- The learner's research partner dislikes copy-paste recipes. Explain why each line of the init code and the
+- Teach reasons, not copy-paste recipes. Explain why each line of the init code and the
   NMI handler exists (the reasons are in system_boot_io.md), not just what to type.
 - Prefer ca65 syntax. Older tutorials (for example Nerdy Nights) use NESASM syntax, which differs (`.inesprg`,
   `.bank`, different directives). If the learner brings NESASM code, translate it and say what changed.
