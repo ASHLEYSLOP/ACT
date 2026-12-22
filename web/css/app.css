@@ -37,12 +37,15 @@
   --mark-purple: #c586c0;
   color-scheme: dark;
 }
-/* The colors of C, C++ and assembly, in every theme: file tab icons and the course tiles (audit ACT-F18). */
+/* The colors of C, C++ and assembly, in every theme: file tab icons and the course tiles (audit ACT-F18).
+   SGDK and NES have their own course-tile colors (review FR09). */
 :root {
   --lang-c: #519aba;
   --lang-cpp: #a074c4;
   --lang-asm: #cc6d2e;
   --lang-other: #8b8b8b;
+  --lang-sgdk: #e06c75;
+  --lang-nes: #e5484d;
 }
 :root[data-theme="light"] {
   --bg: #ffffff;
