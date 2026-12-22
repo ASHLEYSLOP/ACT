@@ -2,8 +2,9 @@
 # Builds ACT.app (named by productName in src-tauri/tauri.conf.json) into ./build.noindex: the web app
 # in ./web, wrapped by the Tauri (Rust) shell in ./src-tauri. (The .noindex suffix keeps Spotlight and
 # Launchpad from listing the build copy.)
-# Pass --install to also install it in /Applications, or --stage-only to only stage the page (step 1), which
-# is all `cargo check`, `cargo clippy` and `cargo test` need (tools/check.sh, the CI checks).
+# Pass --install to also install it in /Applications, --zip to also make the zip to upload for
+# downloading, or --stage-only to only stage the page (step 1), which is all `cargo check`,
+# `cargo clippy` and `cargo test` need (tools/check.sh, the CI checks).
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:$PATH"
@@ -84,4 +85,12 @@ if [ "${1:-}" = "--install" ]; then
   rm -rf "${DEST:?}/$NAME.app"
   cp -R "$APP" "$DEST/"
   echo "Installed to $DEST/$NAME.app"
+fi
+
+if [ "${1:-}" = "--zip" ]; then
+  # ditto keeps the bundle as it is (its signature included), the way Finder's Compress does.
+  ZIP="build.noindex/$NAME-$VERSION-mac-$(uname -m).zip"
+  rm -f "$ZIP"
+  ditto -c -k --keepParent "$APP" "$ZIP"
+  echo "Made $ZIP"
 fi
