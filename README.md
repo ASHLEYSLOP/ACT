@@ -145,7 +145,8 @@ and a check of the Rust crates for security advisories (`.github/workflows/check
   Preferences), also uploaded as the repo's social preview (Settings › General › Social preview).
 
 ## Sharing ACT
-`./build.sh --zip` makes the download. `build.sh` signs ACT ad hoc, not with an Apple Developer ID, so it
+`./build.sh --zip` makes the download. It stops if anything in the app still names your home folder (the
+build swaps the paths Rust records for `/home`, `/cargo` and `/act`). `build.sh` signs ACT ad hoc, not with an Apple Developer ID, so it
 isn't notarized, and macOS asks each person to allow it once (see Download). Only Macs with Apple silicon
 can run it. The custom app icon (Preferences › App icon) writes into the app bundle, which breaks its
 signature. That's fine on the Mac that built it; on a downloaded copy it hasn't been tried yet.
