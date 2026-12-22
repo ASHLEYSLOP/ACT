@@ -21,7 +21,8 @@
   const CONSOLE_NAMES = { genesis: 'Genesis', nes: 'NES' };
 
   let monaco = null;
-  const APP_NAME = "Ashley's Code Tutor";
+  // ACT's full name, from the page's <title> as it loads (it matches Cargo.toml; tools/check.sh checks).
+  const APP_NAME = document.title;
   let settings = {
     model: 'opus',
     effort: 'medium',
@@ -1151,6 +1152,7 @@
   }
 
   ACT.app = {
+    APP_NAME,
     saveSettings,
     run,
     stop,

@@ -33,6 +33,7 @@ pub fn root() -> &'static PathBuf {
                 return PathBuf::from(custom);
             }
         }
+        // The data folder keeps this name even if the app is renamed, so nobody's lessons go missing.
         dirs::data_dir()
             .unwrap_or_else(|| PathBuf::from("."))
             .join("ACT")

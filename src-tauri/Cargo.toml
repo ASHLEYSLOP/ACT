@@ -1,7 +1,7 @@
 [package]
 name = "act"
 version = "0.10.0"
-description = "Ashley's Code Tutor"
+description = "Ashley's Code Tutor"   # ACT's full name: the window title and the About menu item (main.rs)
 edition = "2021"
 rust-version = "1.82"   # Option::is_none_or, &raw mut (1.82); reasons on lint attributes (1.81)
 

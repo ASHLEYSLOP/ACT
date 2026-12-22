@@ -23,7 +23,10 @@ use tauri::{
 };
 use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
 
-const APP_NAME: &str = "Ashley's Code Tutor";
+/// ACT's full name, from `description` in Cargo.toml. The short name, "ACT", is `productName` in
+/// tauri.conf.json; build.sh puts it in the bundle, and the menus read it from the app (review FR09).
+/// web/index.html's <title> is a copy for the page, and tools/check.sh checks that it matches.
+const APP_NAME: &str = env!("CARGO_PKG_DESCRIPTION");
 /// What's remembered about the window between launches.
 const WINDOW_STATE: StateFlags = StateFlags::SIZE
     .union(StateFlags::POSITION)
@@ -262,22 +265,23 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let item =
         |id: &str, title: &str, accel: Option<&str>| MenuItem::with_id(app, id, title, true, accel);
     let sep = || PredefinedMenuItem::separator(app);
+    let name = app.package_info().name.clone();
 
     let app_menu = Submenu::with_items(
         app,
-        "ACT",
+        &name,
         true,
         &[
-            &item("about", "About Ashley's Code Tutor", None)?,
+            &item("about", &format!("About {APP_NAME}"), None)?,
             &sep()?,
             &item("settings", "Settings…", None)?,
             &sep()?,
-            &PredefinedMenuItem::hide(app, Some("Hide ACT"))?,
+            &PredefinedMenuItem::hide(app, Some(&format!("Hide {name}")))?,
             &PredefinedMenuItem::hide_others(app, None)?,
             &PredefinedMenuItem::show_all(app, None)?,
             &sep()?,
             // Our own Quit (not the built-in one), so open files are saved first.
-            &item("quit", "Quit ACT", Some("CmdOrCtrl+Q"))?,
+            &item("quit", &format!("Quit {name}"), Some("CmdOrCtrl+Q"))?,
         ],
     )?;
     let file = Submenu::with_items(

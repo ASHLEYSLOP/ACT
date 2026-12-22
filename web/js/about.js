@@ -8,9 +8,9 @@
     const full = await ACT.native.call('app.version').catch(() => '');
     const short = String(full).replace(/\.0$/, ''); // "0.10.0" -> "0.10"
     root.innerHTML = `
-      <div class="ab-card" role="dialog" aria-modal="true" aria-label="About Ashley's Code Tutor">
+      <div class="ab-card" role="dialog" aria-modal="true" aria-label="About ${esc(ACT.app.APP_NAME)}">
         <div class="ab-icon"></div>
-        <div class="ab-name">Ashley's Code Tutor</div>
+        <div class="ab-name">${esc(ACT.app.APP_NAME)}</div>
         <div class="ab-short">ACT</div>
         <div class="ab-version">${short ? `Version ${esc(short)}` : ''}</div>
         <div class="ab-made">Vibe-coded by Ashley Rojas with Claude.</div>

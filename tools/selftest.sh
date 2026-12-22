@@ -6,7 +6,8 @@
 #   SEED=tools/fixtures/files tools/selftest.sh tools/test_files.js   (start from a prepared data folder)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-APP=build.noindex/ACT.app/Contents/MacOS/ACT
+NAME=$(python3 -I -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["productName"])')
+APP="build.noindex/$NAME.app/Contents/MacOS/$NAME"
 [ -x "$APP" ] || { echo "Build ACT first: ./build.sh"; exit 1; }
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

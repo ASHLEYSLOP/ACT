@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds "ACT.app" into ./build.noindex: the web app in ./web, wrapped by the Tauri (Rust) shell in
+# Builds ACT.app (named by productName in src-tauri/tauri.conf.json) into ./build.noindex: the web app in ./web, wrapped by the Tauri (Rust) shell in
 # ./src-tauri. (The .noindex suffix keeps Spotlight and Launchpad from listing the build copy.)
 # Pass --install to also install it in /Applications, or --stage-only to only stage the page (step 1), which
 # is all `cargo check`, `cargo clippy` and `cargo test` need (tools/check.sh, the CI checks).
@@ -43,18 +43,23 @@ fi
 (cd src-tauri && cargo build --release --locked --quiet)
 
 # 3. The app bundle.
-APP="build.noindex/ACT.app"
+# The version lives in one place, src-tauri/Cargo.toml; the name and the bundle id in
+# src-tauri/tauri.conf.json (Tauri keeps the window's place in a folder named after the id).
+NAME=$(python3 -I -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["productName"])')
+APP="build.noindex/$NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp src-tauri/target/release/act "$APP/Contents/MacOS/ACT"
+cp src-tauri/target/release/act "$APP/Contents/MacOS/$NAME"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-# The version lives in one place, src-tauri/Cargo.toml, and the bundle id in src-tauri/tauri.conf.json
-# (Tauri keeps the window's place in a folder named after it).
+PLIST="$APP/Contents/Info.plist"
+plutil -replace CFBundleName -string "$NAME" "$PLIST"
+plutil -replace CFBundleDisplayName -string "$NAME" "$PLIST"
+plutil -replace CFBundleExecutable -string "$NAME" "$PLIST"
 VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)
-plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
-plutil -replace CFBundleVersion -string "$VERSION" "$APP/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string "$VERSION" "$PLIST"
+plutil -replace CFBundleVersion -string "$VERSION" "$PLIST"
 BUNDLE_ID=$(python3 -I -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["identifier"])')
-plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$APP/Contents/Info.plist"
+plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$PLIST"
 # The tutor's reference library (lesson roadmaps + researched notes).
 K="$APP/Contents/Resources/knowledge"
 mkdir -p "$K/genesis" "$K/nes"
@@ -75,7 +80,7 @@ if [ "${1:-}" = "--install" ]; then
   DEST="/Applications"
   [ -w "$DEST" ] || DEST="$HOME/Applications"
   mkdir -p "$DEST"
-  rm -rf "$DEST/ACT.app"
+  rm -rf "${DEST:?}/$NAME.app"
   cp -R "$APP" "$DEST/"
-  echo "Installed to $DEST/ACT.app"
+  echo "Installed to $DEST/$NAME.app"
 fi
