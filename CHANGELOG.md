@@ -2,9 +2,15 @@
 
 What changed in each version of ACT, newest first.
 
-## Not released yet
+## 0.11 (December 21, 2026)
 
-The cleanup after the December 2026 audit and review: safety, your work, and readability.
+The cleanup after the December 2026 audit and review: safety, your work, and readability. And the first
+version anyone can download.
+
+**Getting ACT**
+- A zip to download (`./build.sh --zip`), and a Download section in the README: what your Mac needs and how
+  to open ACT the first time.
+- The tutor goes by the goals you tell it about, or the course you picked, instead of one person's goals.
 
 **Safety**
 - Nothing in a tutor reply can run in ACT: its Markdown is cleaned (DOMPurify), pictures from the web show as
@@ -46,12 +52,15 @@ The cleanup after the December 2026 audit and review: safety, your work, and rea
   row for a system header no longer moves the cursor, and a new lesson opens at its top.
 - The run chip says what happened, a failed lesson action shows a warning, and the model picker keeps its
   labels.
-- Voice blips play only while ACT is the front app; the text still types out.
+- Voice blips play only while ACT is the front app; the text still types out. A sound that can't load
+  plays nothing, without an error.
 
 **Under the hood**
 - Checks on every pull request: formatting and lints, Rust and JavaScript tests, a Windows compile check, and
   security advisories for the Rust crates. The in-app self-tests count what passed and failed.
 - A rewritten README, `ARCHITECTURE.md`, this changelog and `SMOKE_TEST.md`.
+- The Rust version is pinned (`rust-toolchain.toml`), the app's name is set in one place, and serde_json
+  is updated for three security advisories.
 
 ## 0.10 (November 28, 2026)
 - The tutor select screen is a PS1-style carousel.
